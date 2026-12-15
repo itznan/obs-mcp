@@ -232,4 +232,38 @@ describe('Recent Events Client & Resource Integration', () => {
     expect(parsed.totalCaptured).toBe(2);
     expect(parsed.events.length).toBe(2);
   });
+
+  it('tracks CurrentSceneCollectionChanging/Changed and exposes hello/close protocol state', () => {
+    const c = new OBSWebSocketClient('ws://localhost:4455', null);
+    (c as any).handleMessage({
+      op: 5,
+      d: { eventType: 'CurrentSceneCollectionChanging', eventIntent: 2, eventData: { sceneCollectionName: 'Work' } }
+    });
+    expect(c.getConnectionStatus().sceneCollectionChanging).toBe(true);
+
+    (c as any).handleMessage({
+      op: 5,
+      d: { eventType: 'CurrentSceneCollectionChanged', eventIntent: 2, eventData: { sceneCollectionName: 'Work' } }
+    });
+    expect(c.getConnectionStatus().sceneCollectionChanging).toBe(false);
+  });
+
+  it('handles OpCode 3 reidentify when connected and identified', async () => {
+    const c = new OBSWebSocketClient('ws://localhost:4455', null);
+    (c as any).connected = true;
+    (c as any).identified = true;
+    let sent: any = null;
+    (c as any).ws = {
+      send: (raw: string) => {
+        sent = JSON.parse(raw);
+        setTimeout(() => {
+          (c as any).handleMessage({ op: 2, d: { negotiatedRpcVersion: 1 } });
+        }, 5);
+      }
+    };
+
+    await c.reidentify(2047);
+    expect(sent.op).toBe(3);
+    expect(sent.d.eventSubscriptions).toBe(2047);
+  });
 });

@@ -1,7 +1,7 @@
 [project]
 name = "obs-mcp"
-version = "0.1.0"
-description = "OBS Studio MCP Server - Control OBS via MCP tools"
+version = "1.2.0"
+description = "OBS Studio MCP server for AI agents, live streaming, and screen recording automation"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

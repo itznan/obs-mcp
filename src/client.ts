@@ -1,7 +1,20 @@
 import WebSocket from 'ws';
 import crypto from 'crypto';
+import fs from 'fs';
 import { EventEmitter } from 'events';
 import { validateSafety } from './safety.js';
+
+function readPackageVersion(): string {
+  try {
+    const pkgRaw = fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+    const pkg = JSON.parse(pkgRaw) as { version?: string };
+    return pkg.version || '1.2.0';
+  } catch {
+    return '1.2.0';
+  }
+}
+
+export const SERVER_VERSION = readPackageVersion();
 
 const logger = {
   log: (message: string) => console.error(message),
@@ -20,6 +33,11 @@ enum OpCode {
   RequestResponse = 7,
   RequestBatch = 8,
   RequestBatchResponse = 9
+}
+
+// Define OBS WebSocket Close Codes
+export enum WebSocketCloseCode {
+  SessionInvalidated = 4011,
 }
 
 // Define EventSubscription bitmasks
@@ -240,6 +258,13 @@ export class OBSWebSocketClient extends EventEmitter {
   private password: string | null;
   private connected: boolean = false;
   private identified: boolean = false;
+  private connectPromise: Promise<void> | null = null;
+  private sessionInvalidated: boolean = false;
+  private lastCloseCode: number | null = null;
+  private obsStudioVersion: string | null = null;
+  private obsWebSocketVersion: string | null = null;
+  private negotiatedRpcVersion: number | null = null;
+  private sceneCollectionChanging: boolean = false;
   private pendingRequests: Map<string, { resolve: Function, reject: Function, timeout: NodeJS.Timeout }> = new Map();
   private eventBuffer: EventRingBuffer = new EventRingBuffer(100);
 
@@ -253,21 +278,68 @@ export class OBSWebSocketClient extends EventEmitter {
    * Connect to the OBS WebSocket server
    */
   public async connect(): Promise<void> {
-    if (this.connected) {
+    if (this.connected && this.identified) {
       return;
     }
+    if (this.connectPromise) {
+      return this.connectPromise;
+    }
 
-    return new Promise<void>((resolve, reject) => {
+    this.connectPromise = new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let connectionTimeout: NodeJS.Timeout | null = null;
+
+      const finish = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        if (connectionTimeout) {
+          clearTimeout(connectionTimeout);
+          connectionTimeout = null;
+        }
+        this.removeListener('hello', onHello);
+        this.connectPromise = null;
+        if (err) {
+          reject(err);
+        } else {
+          resolve();
+        }
+      };
+
+      const onHello = async (hello: HelloMessage['d']) => {
+        try {
+          await this.identify(hello);
+          finish();
+        } catch (error) {
+          finish(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+
       try {
         logger.log(`Attempting to connect to OBS WebSocket at: ${this.url}`);
-        this.ws = new WebSocket(this.url);
+        this.sessionInvalidated = false;
+        this.lastCloseCode = null;
+        const ws = new WebSocket(this.url);
+        this.ws = ws;
 
-        this.ws.on('open', () => {
+        this.once('hello', onHello);
+
+        connectionTimeout = setTimeout(() => {
+          if (!this.connected) {
+            ws.terminate();
+            finish(new Error('WebSocket connection timeout - OBS may not be running or WebSocket may be disabled'));
+          }
+        }, 5000);
+
+        ws.on('open', () => {
           this.connected = true;
+          if (connectionTimeout) {
+            clearTimeout(connectionTimeout);
+            connectionTimeout = null;
+          }
           logger.log('WebSocket connection opened successfully');
         });
 
-        this.ws.on('message', (data: WebSocket.Data) => {
+        ws.on('message', (data: WebSocket.Data) => {
           try {
             const message = JSON.parse(data.toString()) as BaseMessage;
             this.handleMessage(message);
@@ -276,25 +348,37 @@ export class OBSWebSocketClient extends EventEmitter {
           }
         });
 
-        this.ws.on('close', (code: number, reason: Buffer) => {
+        ws.on('close', (code: number, reason: Buffer) => {
           this.connected = false;
           this.identified = false;
+          this.ws = null;
+          this.lastCloseCode = code;
+          this.sessionInvalidated = code === WebSocketCloseCode.SessionInvalidated;
+          this.sceneCollectionChanging = false;
           const reasonStr = reason.toString() || 'No reason provided';
           logger.log(`WebSocket connection closed with code ${code}: ${reasonStr}`);
-          this.emit('disconnected');
+          this.emit('disconnected', {
+            code,
+            reason: reasonStr,
+            sessionInvalidated: this.sessionInvalidated,
+          });
 
           // Clear all pending requests
           this.pendingRequests.forEach((request) => {
             clearTimeout(request.timeout);
-            request.reject(new Error(`WebSocket connection closed: ${reasonStr}`));
+            request.reject(new Error(`WebSocket connection closed (${code}): ${reasonStr}`));
           });
           this.pendingRequests.clear();
+
+          if (!settled) {
+            finish(new Error(`WebSocket connection closed before identification (${code}): ${reasonStr}`));
+          }
         });
 
-        this.ws.on('error', (error) => {
+        ws.on('error', (error) => {
           const errorMessage = error instanceof Error ? error.message : String(error);
           logger.error(`WebSocket connection error: ${errorMessage}`);
-          
+
           // Provide more specific error information
           if (errorMessage.includes('ECONNREFUSED')) {
             logger.error('Connection refused. Make sure OBS Studio is running and WebSocket is enabled.');
@@ -304,38 +388,18 @@ export class OBSWebSocketClient extends EventEmitter {
           } else if (errorMessage.includes('ETIMEDOUT')) {
             logger.error('Connection timed out. Check network connectivity and firewall settings.');
           }
-          
-          reject(error);
-        });
 
-        // Set up the identification process
-        this.once('hello', async (hello: HelloMessage['d']) => {
-          try {
-            await this.identify(hello);
-            resolve();
-          } catch (error) {
-            reject(error);
-          }
-        });
-
-        // Set a timeout for the initial connection
-        const connectionTimeout = setTimeout(() => {
-          if (!this.connected) {
-            this.ws?.terminate();
-            reject(new Error('WebSocket connection timeout - OBS may not be running or WebSocket may be disabled'));
-          }
-        }, 5000);
-
-        this.ws.on('open', () => {
-          clearTimeout(connectionTimeout);
+          finish(error instanceof Error ? error : new Error(errorMessage));
         });
 
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
         logger.error(`Failed to create WebSocket connection: ${errorMessage}`);
-        reject(error);
+        finish(error instanceof Error ? error : new Error(errorMessage));
       }
     });
+
+    return this.connectPromise;
   }
 
   /**
@@ -353,13 +417,51 @@ export class OBSWebSocketClient extends EventEmitter {
     identified: boolean;
     url: string;
     hasPassword: boolean;
+    obsStudioVersion: string | null;
+    obsWebSocketVersion: string | null;
+    rpcVersion: number | null;
+    sessionInvalidated: boolean;
+    lastCloseCode: number | null;
+    sceneCollectionChanging: boolean;
   } {
     return {
       connected: this.connected,
       identified: this.identified,
       url: this.url,
-      hasPassword: this.password !== null
+      hasPassword: this.password !== null,
+      obsStudioVersion: this.obsStudioVersion,
+      obsWebSocketVersion: this.obsWebSocketVersion,
+      rpcVersion: this.negotiatedRpcVersion,
+      sessionInvalidated: this.sessionInvalidated,
+      lastCloseCode: this.lastCloseCode,
+      sceneCollectionChanging: this.sceneCollectionChanging,
     };
+  }
+
+  /**
+   * Update event subscriptions on an already-identified session (OpCode 3 Reidentify)
+   */
+  public async reidentify(eventSubscriptions: number = EventSubscription.All): Promise<void> {
+    if (!this.ws || !this.connected || !this.identified) {
+      throw new Error('Not connected or identified with OBS WebSocket server');
+    }
+
+    return new Promise<void>((resolve, reject) => {
+      const onIdentified = () => {
+        clearTimeout(timeoutId);
+        resolve();
+      };
+      const timeoutId = setTimeout(() => {
+        this.removeListener('identified', onIdentified);
+        reject(new Error('Reidentify timed out'));
+      }, 5000);
+
+      this.once('identified', onIdentified);
+      this.ws!.send(JSON.stringify({
+        op: OpCode.Reidentify,
+        d: { eventSubscriptions }
+      }));
+    });
   }
 
   /**
@@ -556,6 +658,7 @@ export class OBSWebSocketClient extends EventEmitter {
 
       case OpCode.Identified:
         this.identified = true;
+        this.negotiatedRpcVersion = (message as IdentifiedMessage).d?.negotiatedRpcVersion ?? this.negotiatedRpcVersion;
         this.emit('identified', (message as IdentifiedMessage).d);
         break;
 
@@ -590,7 +693,8 @@ export class OBSWebSocketClient extends EventEmitter {
       if (requestStatus.result) {
         pendingRequest.resolve(responseData || {});
       } else {
-        const errorMessage = `Request failed: ${requestStatus.code} ${requestStatus.comment || ''}`;
+        const hint = requestStatus.code === 207 ? ' (OBS is busy, e.g., scene collection changing - retry shortly)' : '';
+        const errorMessage = `Request failed: ${requestStatus.code} ${requestStatus.comment || ''}${hint}`;
         pendingRequest.reject(new Error(errorMessage));
       }
     }
@@ -617,6 +721,11 @@ export class OBSWebSocketClient extends EventEmitter {
    */
   private handleEvent(message: EventMessage): void {
     const { eventType, eventData, eventIntent } = message.d;
+    if (eventType === 'CurrentSceneCollectionChanging') {
+      this.sceneCollectionChanging = true;
+    } else if (eventType === 'CurrentSceneCollectionChanged') {
+      this.sceneCollectionChanging = false;
+    }
     this.eventBuffer.push({
       eventType,
       eventIntent,
@@ -634,6 +743,9 @@ export class OBSWebSocketClient extends EventEmitter {
       throw new Error('Not connected to OBS WebSocket server');
     }
 
+    this.obsStudioVersion = hello.obsStudioVersion ?? null;
+    this.obsWebSocketVersion = hello.obsWebSocketVersion ?? null;
+    this.negotiatedRpcVersion = hello.rpcVersion ?? null;
     logger.log(`Received hello from OBS WebSocket v${hello.obsWebSocketVersion} (OBS v${hello.obsStudioVersion})`);
     logger.log(`RPC Version: ${hello.rpcVersion}`);
 

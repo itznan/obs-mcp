@@ -68,16 +68,18 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-current-scene",
     "Set the current active scene in OBS",
     {
-      sceneName: z.string().describe("The name of the scene to set as current")
+      sceneName: z.string().optional().describe("The name of the scene to set as current"),
+      sceneUuid: z.string().optional().describe("The UUID of the scene to set as current")
     },
-    async ({ sceneName }) => {
+    async ({ sceneName, sceneUuid }) => {
       try {
-        await client.sendRequest("SetCurrentProgramScene", { sceneName });
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        await client.sendRequest("SetCurrentProgramScene", { sceneName, sceneUuid });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully switched to scene: ${sceneName}`
+              text: `Successfully switched to scene: ${sceneName || sceneUuid}`
             }
           ]
         };
@@ -130,16 +132,18 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-preview-scene",
     "Set the current preview scene in OBS Studio Mode",
     {
-      sceneName: z.string().describe("The name of the scene to set as preview")
+      sceneName: z.string().optional().describe("The name of the scene to set as preview"),
+      sceneUuid: z.string().optional().describe("The UUID of the scene to set as preview")
     },
-    async ({ sceneName }) => {
+    async ({ sceneName, sceneUuid }) => {
       try {
-        await client.sendRequest("SetCurrentPreviewScene", { sceneName });
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        await client.sendRequest("SetCurrentPreviewScene", { sceneName, sceneUuid });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully set preview scene to: ${sceneName}`
+              text: `Successfully set preview scene to: ${sceneName || sceneUuid}`
             }
           ]
         };
@@ -194,17 +198,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-remove-scene",
     "Remove a scene from OBS",
     {
-      sceneName: z.string().describe("The name of the scene to remove"),
+      sceneName: z.string().optional().describe("The name of the scene to remove"),
+      sceneUuid: z.string().optional().describe("The UUID of the scene to remove"),
       confirm: z.boolean().optional().describe("Explicit confirmation required when OBS_PROTECT_DESTRUCTIVE is active")
     },
-    async ({ sceneName, confirm }) => {
+    async ({ sceneName, sceneUuid, confirm }) => {
       try {
-        await client.sendRequest("RemoveScene", { sceneName, confirm });
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        await client.sendRequest("RemoveScene", { sceneName, sceneUuid, confirm });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully removed scene: ${sceneName}`
+              text: `Successfully removed scene: ${sceneName || sceneUuid}`
             }
           ]
         };

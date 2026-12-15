@@ -44,7 +44,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // GetSourceScreenshot tool (Native MCP Multimodal ImageContent)
   server.tool(
     "obs-get-source-screenshot",
-    "Gets a screenshot of a source or current scene as native MCP multimodal ImageContent for vision models",
+    "Gets a screenshot of a source or current scene as native MCP multimodal ImageContent for vision models (see GetVersion.supportedImageFormats)",
     {
       sourceName: z.string().optional().describe("Name of the source or scene to screenshot (defaults to active program scene if omitted)"),
       sourceUuid: z.string().optional().describe("UUID of the source to take a screenshot of"),
@@ -101,7 +101,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // SaveSourceScreenshot tool
   server.tool(
     "obs-save-source-screenshot",
-    "Saves a screenshot of a source to the filesystem",
+    "Saves a screenshot of a source to the filesystem (see GetVersion.supportedImageFormats for supported formats)",
     {
       sourceName: z.string().optional().describe("Name of the source to take a screenshot of"),
       sourceUuid: z.string().optional().describe("UUID of the source to take a screenshot of"),

@@ -392,14 +392,14 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // SetVideoSettings tool
   server.tool(
     "obs-set-video-settings",
-    "Sets the current video settings",
+    "Sets the current video settings (specify dimensions in pairs: baseWidth+baseHeight, outputWidth+outputHeight, fpsNumerator+fpsDenominator; OBS Studio supports 32-16384px)",
     {
       fpsNumerator: z.number().min(1).optional().describe("Numerator of the fractional FPS value"),
       fpsDenominator: z.number().min(1).optional().describe("Denominator of the fractional FPS value"),
-      baseWidth: z.number().min(1).max(4096).optional().describe("Width of the base (canvas) resolution in pixels"),
-      baseHeight: z.number().min(1).max(4096).optional().describe("Height of the base (canvas) resolution in pixels"),
-      outputWidth: z.number().min(1).max(4096).optional().describe("Width of the output resolution in pixels"),
-      outputHeight: z.number().min(1).max(4096).optional().describe("Height of the output resolution in pixels")
+      baseWidth: z.number().min(1).max(16384).optional().describe("Width of the base (canvas) resolution in pixels (OBS supports 32-16384)"),
+      baseHeight: z.number().min(1).max(16384).optional().describe("Height of the base (canvas) resolution in pixels (OBS supports 32-16384)"),
+      outputWidth: z.number().min(1).max(16384).optional().describe("Width of the output resolution in pixels (OBS supports 32-16384)"),
+      outputHeight: z.number().min(1).max(16384).optional().describe("Height of the output resolution in pixels (OBS supports 32-16384)")
     },
     async (params) => {
       try {

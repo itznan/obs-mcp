@@ -31,6 +31,7 @@ export class SafetyViolationError extends Error {
 export const DESTRUCTIVE_REQUESTS = new Set<string>([
   "StartStream",
   "StopStream",
+  "ToggleStream",
   "RemoveScene",
   "RemoveInput",
   "RemoveProfile",
@@ -122,7 +123,10 @@ export function validateSafety(
 
   // 2. Check Destructive / Live Broadcast Guardrail
   if (config.protectDestructive && DESTRUCTIVE_REQUESTS.has(requestType)) {
-    const isLiveStreamAction = requestType === "StartStream" || requestType === "StopStream";
+    const isLiveStreamAction =
+      requestType === "StartStream" ||
+      requestType === "StopStream" ||
+      requestType === "ToggleStream";
 
     // If live streaming is explicitly allowed via environment, bypass stream confirmation
     if (isLiveStreamAction && config.allowLiveStream) {

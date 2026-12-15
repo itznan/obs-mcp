@@ -81,13 +81,17 @@ describe('Safety Guardrails - Core Validation', () => {
       }
     });
 
-    it('allows StartStream and StopStream without confirm if allowLiveStream is true', () => {
+    it('allows StartStream, StopStream, and ToggleStream without confirm if allowLiveStream is true', () => {
       expect(() =>
         validateSafety('StartStream', false, { protectDestructive: true, allowLiveStream: true })
       ).not.toThrow();
 
       expect(() =>
         validateSafety('StopStream', false, { protectDestructive: true, allowLiveStream: true })
+      ).not.toThrow();
+
+      expect(() =>
+        validateSafety('ToggleStream', false, { protectDestructive: true, allowLiveStream: true })
       ).not.toThrow();
 
       // But non-stream destructive actions still require confirm

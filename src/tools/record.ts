@@ -246,7 +246,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // CreateRecordChapter tool
   server.tool(
     "obs-create-record-chapter",
-    "Adds a new chapter marker to the file currently being recorded",
+    "Adds a new chapter marker to the file currently being recorded (requires Hybrid MP4 'hybrid_mp4' or Hybrid MOV 'hybrid_mov' container in OBS)",
     {
       chapterName: z.string().optional().describe("Name of the new chapter")
     },

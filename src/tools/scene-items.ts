@@ -8,11 +8,13 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-scene-items",
     "Get a list of all scene items in a scene",
     {
-      sceneName: z.string().describe("The name of the scene to get items from")
+      sceneName: z.string().optional().describe("The name of the scene to get items from"),
+      sceneUuid: z.string().optional().describe("The UUID of the scene to get items from")
     },
-    async ({ sceneName }) => {
+    async ({ sceneName, sceneUuid }) => {
       try {
-        const sceneItems = await client.sendRequest("GetSceneItemList", { sceneName });
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        const sceneItems = await client.sendRequest("GetSceneItemList", { sceneName, sceneUuid });
         return {
           content: [
             {
@@ -40,15 +42,21 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-create-scene-item",
     "Create a scene item for a source in a scene",
     {
-      sceneName: z.string().describe("The scene to add the source to"),
-      sourceName: z.string().describe("The name of the source to add"),
+      sceneName: z.string().optional().describe("The scene name to add the source to"),
+      sceneUuid: z.string().optional().describe("The scene UUID to add the source to"),
+      sourceName: z.string().optional().describe("The name of the source to add"),
+      sourceUuid: z.string().optional().describe("The UUID of the source to add"),
       enabled: z.boolean().optional().describe("Whether the scene item is enabled/visible (default: true)")
     },
-    async ({ sceneName, sourceName, enabled = true }) => {
+    async ({ sceneName, sceneUuid, sourceName, sourceUuid, enabled = true }) => {
       try {
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
         const response = await client.sendRequest("CreateSceneItem", {
           sceneName,
+          sceneUuid,
           sourceName,
+          sourceUuid,
           sceneItemEnabled: enabled
         });
 
@@ -56,7 +64,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           content: [
             {
               type: "text",
-              text: `Successfully added ${sourceName} to ${sceneName} with ID: ${response.sceneItemId}`
+              text: `Successfully added ${sourceName || sourceUuid} to ${sceneName || sceneUuid} with ID: ${response.sceneItemId}`
             }
           ]
         };
@@ -79,18 +87,20 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-remove-scene-item",
     "Remove a scene item from a scene",
     {
-      sceneName: z.string().describe("The scene to remove the item from"),
+      sceneName: z.string().optional().describe("The scene name to remove the item from"),
+      sceneUuid: z.string().optional().describe("The scene UUID to remove the item from"),
       sceneItemId: z.number().describe("The ID of the scene item to remove")
     },
-    async ({ sceneName, sceneItemId }) => {
+    async ({ sceneName, sceneUuid, sceneItemId }) => {
       try {
-        await client.sendRequest("RemoveSceneItem", { sceneName, sceneItemId });
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        await client.sendRequest("RemoveSceneItem", { sceneName, sceneUuid, sceneItemId });
 
         return {
           content: [
             {
               type: "text",
-              text: `Successfully removed item with ID ${sceneItemId} from ${sceneName}`
+              text: `Successfully removed item with ID ${sceneItemId} from ${sceneName || sceneUuid}`
             }
           ]
         };
@@ -113,14 +123,17 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-scene-item-enabled",
     "Show or hide a scene item",
     {
-      sceneName: z.string().describe("The scene that the source belongs to"),
+      sceneName: z.string().optional().describe("The scene name that the source belongs to"),
+      sceneUuid: z.string().optional().describe("The scene UUID that the source belongs to"),
       sceneItemId: z.number().describe("The ID of the scene item"),
       enabled: z.boolean().describe("Whether to show (true) or hide (false) the item")
     },
-    async ({ sceneName, sceneItemId, enabled }) => {
+    async ({ sceneName, sceneUuid, sceneItemId, enabled }) => {
       try {
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
         await client.sendRequest("SetSceneItemEnabled", {
           sceneName,
+          sceneUuid,
           sceneItemId,
           sceneItemEnabled: enabled
         });
@@ -129,7 +142,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           content: [
             {
               type: "text",
-              text: `Successfully ${enabled ? "showed" : "hid"} item with ID ${sceneItemId} in ${sceneName}`
+              text: `Successfully ${enabled ? "showed" : "hid"} item with ID ${sceneItemId} in ${sceneName || sceneUuid}`
             }
           ]
         };
@@ -150,14 +163,16 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // GetSceneItemTransform tool
   server.tool(
     "obs-get-scene-item-transform",
-    "Get the position, rotation, scale, or crop of a scene item",
+    "Get the position, rotation, scale, alignment, bounds, or crop of a scene item",
     {
-      sceneName: z.string().describe("The scene the item is in"),
+      sceneName: z.string().optional().describe("The scene name the item is in"),
+      sceneUuid: z.string().optional().describe("The scene UUID the item is in"),
       sceneItemId: z.number().describe("The ID of the scene item")
     },
-    async ({ sceneName, sceneItemId }) => {
+    async ({ sceneName, sceneUuid, sceneItemId }) => {
       try {
-        const response = await client.sendRequest("GetSceneItemTransform", { sceneName, sceneItemId });
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        const response = await client.sendRequest("GetSceneItemTransform", { sceneName, sceneUuid, sceneItemId });
         return {
           content: [
             {
@@ -183,15 +198,30 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // SetSceneItemTransform tool
   server.tool(
     "obs-set-scene-item-transform",
-    "Set the position, rotation, scale, or crop of a scene item",
+    "Set the position, rotation, scale, alignment, bounds, cropToBounds, or crop of a scene item (matches libobs obs_transform_info)",
     {
-      sceneName: z.string().describe("The scene the item is in"),
+      sceneName: z.string().optional().describe("The scene name the item is in"),
+      sceneUuid: z.string().optional().describe("The scene UUID the item is in"),
       sceneItemId: z.number().describe("The ID of the scene item"),
       positionX: z.number().optional().describe("The x position"),
       positionY: z.number().optional().describe("The y position"),
       rotation: z.number().optional().describe("The rotation in degrees"),
       scaleX: z.number().optional().describe("The x scale factor"),
       scaleY: z.number().optional().describe("The y scale factor"),
+      alignment: z.number().optional().describe("Alignment bitmask (OBS_ALIGN_* from obs-defs.h: 0=Center, 1=Left, 2=Right, 4=Top, 8=Bottom, e.g. 5=TopLeft)"),
+      boundsType: z.enum([
+        "OBS_BOUNDS_NONE",
+        "OBS_BOUNDS_STRETCH",
+        "OBS_BOUNDS_SCALE_INNER",
+        "OBS_BOUNDS_SCALE_OUTER",
+        "OBS_BOUNDS_SCALE_TO_WIDTH",
+        "OBS_BOUNDS_SCALE_TO_HEIGHT",
+        "OBS_BOUNDS_MAX_ONLY"
+      ]).optional().describe("Bounds scaling mode (enum obs_bounds_type)"),
+      boundsAlignment: z.number().optional().describe("Bounds alignment bitmask (OBS_ALIGN_*)"),
+      boundsWidth: z.number().min(1).optional().describe("Bounding box width in pixels"),
+      boundsHeight: z.number().min(1).optional().describe("Bounding box height in pixels"),
+      cropToBounds: z.boolean().optional().describe("Crop source to bounding box (OBS 30.1+ crop_to_bounds)"),
       cropTop: z.number().optional().describe("The number of pixels cropped off the top"),
       cropBottom: z.number().optional().describe("The number of pixels cropped off the bottom"),
       cropLeft: z.number().optional().describe("The number of pixels cropped off the left"),
@@ -199,35 +229,20 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     },
     async (params) => {
       try {
-        const { sceneName, sceneItemId, ...transformParams } = params;
+        const { sceneName, sceneUuid, sceneItemId, ...transformParams } = params;
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
 
-        // Build the transform object
+        // Build the transform object containing only defined fields
         const sceneItemTransform: Record<string, any> = {};
-
-        if (transformParams.positionX !== undefined || transformParams.positionY !== undefined) {
-          sceneItemTransform.positionX = transformParams.positionX;
-          sceneItemTransform.positionY = transformParams.positionY;
-        }
-
-        if (transformParams.rotation !== undefined) {
-          sceneItemTransform.rotation = transformParams.rotation;
-        }
-
-        if (transformParams.scaleX !== undefined || transformParams.scaleY !== undefined) {
-          sceneItemTransform.scaleX = transformParams.scaleX;
-          sceneItemTransform.scaleY = transformParams.scaleY;
-        }
-
-        if (transformParams.cropTop !== undefined || transformParams.cropBottom !== undefined ||
-          transformParams.cropLeft !== undefined || transformParams.cropRight !== undefined) {
-          if (transformParams.cropTop !== undefined) sceneItemTransform.cropTop = transformParams.cropTop;
-          if (transformParams.cropBottom !== undefined) sceneItemTransform.cropBottom = transformParams.cropBottom;
-          if (transformParams.cropLeft !== undefined) sceneItemTransform.cropLeft = transformParams.cropLeft;
-          if (transformParams.cropRight !== undefined) sceneItemTransform.cropRight = transformParams.cropRight;
+        for (const [key, val] of Object.entries(transformParams)) {
+          if (val !== undefined) {
+            sceneItemTransform[key] = val;
+          }
         }
 
         await client.sendRequest("SetSceneItemTransform", {
           sceneName,
+          sceneUuid,
           sceneItemId,
           sceneItemTransform
         });
@@ -236,7 +251,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           content: [
             {
               type: "text",
-              text: `Successfully updated transform for item with ID ${sceneItemId} in ${sceneName}`
+              text: `Successfully updated transform for item with ID ${sceneItemId} in ${sceneName || sceneUuid}`
             }
           ]
         };
@@ -259,21 +274,23 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-scene-item-id",
     "Get the ID of a scene item by its source name",
     {
-      sceneName: z.string().describe("The scene name to search in"),
-      sourceName: z.string().describe("The source name to find")
+      sceneName: z.string().optional().describe("The scene name to search in"),
+      sceneUuid: z.string().optional().describe("The scene UUID to search in"),
+      sourceName: z.string().describe("The source name to find"),
+      searchOffset: z.number().min(-1).optional().describe("Number of matches to skip (>= 0 forward, -1 for last/top item)")
     },
-    async ({ sceneName, sourceName }) => {
+    async ({ sceneName, sceneUuid, sourceName, searchOffset }) => {
       try {
-        const response = await client.sendRequest("GetSceneItemId", {
-          sceneName,
-          sourceName
-        });
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        const params: Record<string, any> = { sceneName, sceneUuid, sourceName };
+        if (searchOffset !== undefined) params.searchOffset = searchOffset;
+        const response = await client.sendRequest("GetSceneItemId", params);
 
         return {
           content: [
             {
               type: "text",
-              text: `Scene item ID for ${sourceName} in ${sceneName}: ${response.sceneItemId}`
+              text: `Scene item ID for ${sourceName} in ${sceneName || sceneUuid}: ${response.sceneItemId}`
             }
           ]
         };
@@ -294,7 +311,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // GetGroupSceneItemList tool
   server.tool(
     "obs-get-group-scene-items",
-    "Get a list of all scene items in a group",
+    "Get a list of all scene items in a group (Note: OBS recommends nested scenes over groups where possible)",
     {
       sceneName: z.string().optional().describe("The name of the group to get items from"),
       sceneUuid: z.string().optional().describe("The UUID of the group to get items from")

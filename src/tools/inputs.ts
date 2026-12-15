@@ -112,15 +112,17 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-create-input",
     "Creates a new input, adding it as a scene item to the specified scene",
     {
-      sceneName: z.string().describe("Name of the scene to add the input to as a scene item"),
-      inputName: z.string().describe("Name of the new input to created"),
+      sceneName: z.string().optional().describe("Name of the scene to add the input to as a scene item"),
+      sceneUuid: z.string().optional().describe("UUID of the scene to add the input to as a scene item"),
+      inputName: z.string().describe("Name of the new input to create"),
       inputKind: z.string().describe("The kind of input to be created"),
       inputSettings: z.record(z.any()).optional().describe("Settings object to initialize the input with"),
       sceneItemEnabled: z.boolean().optional().describe("Whether to set the created scene item to enabled or disabled")
     },
-    async ({ sceneName, inputName, inputKind, inputSettings, sceneItemEnabled }) => {
+    async ({ sceneName, sceneUuid, inputName, inputKind, inputSettings, sceneItemEnabled }) => {
       try {
-        const requestParams: Record<string, any> = { sceneName, inputName, inputKind };
+        if (!sceneName && !sceneUuid) throw new Error("Either sceneName or sceneUuid is required");
+        const requestParams: Record<string, any> = { sceneName, sceneUuid, inputName, inputKind };
         if (inputSettings !== undefined) {
           requestParams.inputSettings = inputSettings;
         }
@@ -156,17 +158,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-remove-input",
     "Removes an existing input",
     {
-      inputName: z.string().describe("Name of the input to remove"),
+      inputName: z.string().optional().describe("Name of the input to remove"),
+      inputUuid: z.string().optional().describe("UUID of the input to remove"),
       confirm: z.boolean().optional().describe("Explicit confirmation required when OBS_PROTECT_DESTRUCTIVE is active")
     },
-    async ({ inputName, confirm }) => {
+    async ({ inputName, inputUuid, confirm }) => {
       try {
-        await client.sendRequest("RemoveInput", { inputName, confirm });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("RemoveInput", { inputName, inputUuid, confirm });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully removed input: ${inputName}`
+              text: `Successfully removed input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -189,17 +193,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-input-name",
     "Sets the name of an input (rename)",
     {
-      inputName: z.string().describe("Current input name"),
+      inputName: z.string().optional().describe("Current input name"),
+      inputUuid: z.string().optional().describe("Current input UUID"),
       newInputName: z.string().describe("New name for the input")
     },
-    async ({ inputName, newInputName }) => {
+    async ({ inputName, inputUuid, newInputName }) => {
       try {
-        await client.sendRequest("SetInputName", { inputName, newInputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("SetInputName", { inputName, inputUuid, newInputName });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully renamed input '${inputName}' to '${newInputName}'`
+              text: `Successfully renamed input '${inputName || inputUuid}' to '${newInputName}'`
             }
           ]
         };
@@ -254,11 +260,13 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-input-settings",
     "Gets the settings of an input",
     {
-      inputName: z.string().describe("Name of the input to get the settings of")
+      inputName: z.string().optional().describe("Name of the input to get the settings of"),
+      inputUuid: z.string().optional().describe("UUID of the input to get the settings of")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("GetInputSettings", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("GetInputSettings", { inputName, inputUuid });
         return {
           content: [
             {
@@ -286,13 +294,15 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-input-settings",
     "Sets the settings of an input",
     {
-      inputName: z.string().describe("Name of the input to set the settings of"),
+      inputName: z.string().optional().describe("Name of the input to set the settings of"),
+      inputUuid: z.string().optional().describe("UUID of the input to set the settings of"),
       inputSettings: z.record(z.any()).describe("Object of settings to apply"),
       overlay: z.boolean().optional().describe("True to apply settings on top of existing ones, False to reset to defaults first")
     },
-    async ({ inputName, inputSettings, overlay }) => {
+    async ({ inputName, inputUuid, inputSettings, overlay }) => {
       try {
-        const requestParams: Record<string, any> = { inputName, inputSettings };
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const requestParams: Record<string, any> = { inputName, inputUuid, inputSettings };
         if (overlay !== undefined) {
           requestParams.overlay = overlay;
         }
@@ -302,7 +312,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           content: [
             {
               type: "text",
-              text: `Successfully updated settings for input: ${inputName}`
+              text: `Successfully updated settings for input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -325,16 +335,18 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-input-mute",
     "Gets the audio mute state of an input",
     {
-      inputName: z.string().describe("Name of input to get the mute state of")
+      inputName: z.string().optional().describe("Name of input to get the mute state of"),
+      inputUuid: z.string().optional().describe("UUID of input to get the mute state of")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("GetInputMute", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("GetInputMute", { inputName, inputUuid });
         return {
           content: [
             {
               type: "text",
-              text: `Input '${inputName}' is ${response.inputMuted ? "muted" : "unmuted"}`
+              text: `Input '${inputName || inputUuid}' is ${response.inputMuted ? "muted" : "unmuted"}`
             }
           ]
         };
@@ -357,17 +369,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-input-mute",
     "Sets the audio mute state of an input",
     {
-      inputName: z.string().describe("Name of the input to set the mute state of"),
+      inputName: z.string().optional().describe("Name of the input to set the mute state of"),
+      inputUuid: z.string().optional().describe("UUID of the input to set the mute state of"),
       inputMuted: z.boolean().describe("Whether to mute the input or not")
     },
-    async ({ inputName, inputMuted }) => {
+    async ({ inputName, inputUuid, inputMuted }) => {
       try {
-        await client.sendRequest("SetInputMute", { inputName, inputMuted });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("SetInputMute", { inputName, inputUuid, inputMuted });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully ${inputMuted ? "muted" : "unmuted"} input: ${inputName}`
+              text: `Successfully ${inputMuted ? "muted" : "unmuted"} input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -390,16 +404,18 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-toggle-input-mute",
     "Toggles the audio mute state of an input",
     {
-      inputName: z.string().describe("Name of the input to toggle the mute state of")
+      inputName: z.string().optional().describe("Name of the input to toggle the mute state of"),
+      inputUuid: z.string().optional().describe("UUID of the input to toggle the mute state of")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("ToggleInputMute", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("ToggleInputMute", { inputName, inputUuid });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully toggled mute state for input '${inputName}', now ${response.inputMuted ? "muted" : "unmuted"}`
+              text: `Successfully toggled mute state for input '${inputName || inputUuid}', now ${response.inputMuted ? "muted" : "unmuted"}`
             }
           ]
         };
@@ -422,11 +438,13 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-input-volume",
     "Gets the current volume setting of an input",
     {
-      inputName: z.string().describe("Name of the input to get the volume of")
+      inputName: z.string().optional().describe("Name of the input to get the volume of"),
+      inputUuid: z.string().optional().describe("UUID of the input to get the volume of")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("GetInputVolume", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("GetInputVolume", { inputName, inputUuid });
         return {
           content: [
             {
@@ -454,17 +472,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-input-volume",
     "Sets the volume setting of an input",
     {
-      inputName: z.string().describe("Name of the input to set the volume of"),
+      inputName: z.string().optional().describe("Name of the input to set the volume of"),
+      inputUuid: z.string().optional().describe("UUID of the input to set the volume of"),
       inputVolumeMul: z.number().min(0).max(20).optional().describe("Volume setting in mul (0-20)"),
       inputVolumeDb: z.number().min(-100).max(26).optional().describe("Volume setting in dB (-100 to 26)")
     },
-    async ({ inputName, inputVolumeMul, inputVolumeDb }) => {
+    async ({ inputName, inputUuid, inputVolumeMul, inputVolumeDb }) => {
       try {
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
         if (inputVolumeMul === undefined && inputVolumeDb === undefined) {
           throw new Error("Either inputVolumeMul or inputVolumeDb must be provided");
         }
 
-        const requestParams: Record<string, any> = { inputName };
+        const requestParams: Record<string, any> = { inputName, inputUuid };
         if (inputVolumeMul !== undefined) {
           requestParams.inputVolumeMul = inputVolumeMul;
         }
@@ -477,7 +497,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           content: [
             {
               type: "text",
-              text: `Successfully set volume for input: ${inputName}`
+              text: `Successfully set volume for input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -500,16 +520,18 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-input-audio-balance",
     "Gets the audio balance of an input",
     {
-      inputName: z.string().describe("Name of the input to get the audio balance of")
+      inputName: z.string().optional().describe("Name of the input to get the audio balance of"),
+      inputUuid: z.string().optional().describe("UUID of the input to get the audio balance of")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("GetInputAudioBalance", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("GetInputAudioBalance", { inputName, inputUuid });
         return {
           content: [
             {
               type: "text",
-              text: `Audio balance for input '${inputName}': ${response.inputAudioBalance}`
+              text: `Audio balance for input '${inputName || inputUuid}': ${response.inputAudioBalance}`
             }
           ]
         };
@@ -532,17 +554,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-input-audio-balance",
     "Sets the audio balance of an input",
     {
-      inputName: z.string().describe("Name of the input to set the audio balance of"),
+      inputName: z.string().optional().describe("Name of the input to set the audio balance of"),
+      inputUuid: z.string().optional().describe("UUID of the input to set the audio balance of"),
       inputAudioBalance: z.number().min(0).max(1).describe("New audio balance value (0.0-1.0)")
     },
-    async ({ inputName, inputAudioBalance }) => {
+    async ({ inputName, inputUuid, inputAudioBalance }) => {
       try {
-        await client.sendRequest("SetInputAudioBalance", { inputName, inputAudioBalance });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("SetInputAudioBalance", { inputName, inputUuid, inputAudioBalance });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully set audio balance to ${inputAudioBalance} for input: ${inputName}`
+              text: `Successfully set audio balance to ${inputAudioBalance} for input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -565,16 +589,18 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-input-audio-sync-offset",
     "Gets the audio sync offset of an input",
     {
-      inputName: z.string().describe("Name of the input to get the audio sync offset of")
+      inputName: z.string().optional().describe("Name of the input to get the audio sync offset of"),
+      inputUuid: z.string().optional().describe("UUID of the input to get the audio sync offset of")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("GetInputAudioSyncOffset", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("GetInputAudioSyncOffset", { inputName, inputUuid });
         return {
           content: [
             {
               type: "text",
-              text: `Audio sync offset for input '${inputName}': ${response.inputAudioSyncOffset}ms`
+              text: `Audio sync offset for input '${inputName || inputUuid}': ${response.inputAudioSyncOffset}ms`
             }
           ]
         };
@@ -595,19 +621,21 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // SetInputAudioSyncOffset tool
   server.tool(
     "obs-set-input-audio-sync-offset",
-    "Sets the audio sync offset of an input",
+    "Sets the audio sync offset of an input (-950ms to 20000ms per OBS Studio AdvAudio)",
     {
-      inputName: z.string().describe("Name of the input to set the audio sync offset of"),
-      inputAudioSyncOffset: z.number().min(-950).max(20000).describe("New audio sync offset in milliseconds")
+      inputName: z.string().optional().describe("Name of the input to set the audio sync offset of"),
+      inputUuid: z.string().optional().describe("UUID of the input to set the audio sync offset of"),
+      inputAudioSyncOffset: z.number().min(-950).max(20000).describe("New audio sync offset in milliseconds (-950 to 20000)")
     },
-    async ({ inputName, inputAudioSyncOffset }) => {
+    async ({ inputName, inputUuid, inputAudioSyncOffset }) => {
       try {
-        await client.sendRequest("SetInputAudioSyncOffset", { inputName, inputAudioSyncOffset });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("SetInputAudioSyncOffset", { inputName, inputUuid, inputAudioSyncOffset });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully set audio sync offset to ${inputAudioSyncOffset}ms for input: ${inputName}`
+              text: `Successfully set audio sync offset to ${inputAudioSyncOffset}ms for input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -630,16 +658,18 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-input-audio-monitor-type",
     "Gets the audio monitor type of an input",
     {
-      inputName: z.string().describe("Name of the input to get the audio monitor type of")
+      inputName: z.string().optional().describe("Name of the input to get the audio monitor type of"),
+      inputUuid: z.string().optional().describe("UUID of the input to get the audio monitor type of")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("GetInputAudioMonitorType", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("GetInputAudioMonitorType", { inputName, inputUuid });
         return {
           content: [
             {
               type: "text",
-              text: `Audio monitor type for input '${inputName}': ${response.monitorType}`
+              text: `Audio monitor type for input '${inputName || inputUuid}': ${response.monitorType}`
             }
           ]
         };
@@ -662,17 +692,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-input-audio-monitor-type",
     "Sets the audio monitor type of an input",
     {
-      inputName: z.string().describe("Name of the input to set the audio monitor type of"),
+      inputName: z.string().optional().describe("Name of the input to set the audio monitor type of"),
+      inputUuid: z.string().optional().describe("UUID of the input to set the audio monitor type of"),
       monitorType: z.string().describe("Audio monitor type (OBS_MONITORING_TYPE_NONE, OBS_MONITORING_TYPE_MONITOR_ONLY, OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT)")
     },
-    async ({ inputName, monitorType }) => {
+    async ({ inputName, inputUuid, monitorType }) => {
       try {
-        await client.sendRequest("SetInputAudioMonitorType", { inputName, monitorType });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("SetInputAudioMonitorType", { inputName, inputUuid, monitorType });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully set audio monitor type to ${monitorType} for input: ${inputName}`
+              text: `Successfully set audio monitor type to ${monitorType} for input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -693,7 +725,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // GetInputAudioTracks tool
   server.tool(
     "obs-get-input-audio-tracks",
-    "Gets the enable state of all audio tracks of an input",
+    "Gets the enable state of all 6 audio tracks (MAX_AUDIO_MIXES) of an input",
     {
       inputName: z.string().optional().describe("Name of the input"),
       inputUuid: z.string().optional().describe("UUID of the input")
@@ -729,7 +761,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // SetInputAudioTracks tool
   server.tool(
     "obs-set-input-audio-tracks",
-    "Sets the enable state of audio tracks of an input",
+    "Sets the enable state of audio tracks (tracks '1' through '6') of an input",
     {
       inputAudioTracks: z.record(z.boolean()).describe("Track settings to apply (e.g. {'1': true, '2': false, ...})"),
       inputName: z.string().optional().describe("Name of the input"),

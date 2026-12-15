@@ -79,10 +79,16 @@ export function registerResources(server: McpServer, client: OBSWebSocketClient)
           obsVersion: version?.obsVersion,
           obsWebSocketVersion: version?.obsWebSocketVersion,
           rpcVersion: version?.rpcVersion,
+          platform: version?.platform,
+          platformDescription: version?.platformDescription,
+          supportedImageFormats: version?.supportedImageFormats,
+          sceneCollectionChanging: client.getConnectionStatus().sceneCollectionChanging,
         },
         scenes: {
           currentProgramScene: programScene?.currentProgramSceneName || programScene?.sceneName || null,
+          currentProgramSceneUuid: programScene?.currentProgramSceneUuid || programScene?.sceneUuid || null,
           currentPreviewScene: previewScene?.currentPreviewSceneName || previewScene?.sceneName || null,
+          currentPreviewSceneUuid: previewScene?.currentPreviewSceneUuid || previewScene?.sceneUuid || null,
           studioMode: previewScene !== null,
         },
         streaming: streamStatus
@@ -91,6 +97,7 @@ export function registerResources(server: McpServer, client: OBSWebSocketClient)
               outputReconnecting: streamStatus.outputReconnecting,
               outputTimecode: streamStatus.outputTimecode,
               outputDuration: streamStatus.outputDuration,
+              outputCongestion: streamStatus.outputCongestion,
               outputBytes: streamStatus.outputBytes,
               outputSkippedFrames: streamStatus.outputSkippedFrames,
               outputTotalFrames: streamStatus.outputTotalFrames,
@@ -113,10 +120,15 @@ export function registerResources(server: McpServer, client: OBSWebSocketClient)
           ? {
               cpuUsage: stats.cpuUsage,
               memoryUsage: stats.memoryUsage,
+              availableDiskSpace: stats.availableDiskSpace,
               activeFps: stats.activeFps,
               averageFrameRenderTime: stats.averageFrameRenderTime,
               renderSkippedFrames: stats.renderSkippedFrames,
+              renderTotalFrames: stats.renderTotalFrames,
               outputSkippedFrames: stats.outputSkippedFrames,
+              outputTotalFrames: stats.outputTotalFrames,
+              webSocketSessionIncomingMessages: stats.webSocketSessionIncomingMessages,
+              webSocketSessionOutgoingMessages: stats.webSocketSessionOutgoingMessages,
             }
           : null,
       };
@@ -181,7 +193,9 @@ export function registerResources(server: McpServer, client: OBSWebSocketClient)
       const payload = {
         timestamp: new Date().toISOString(),
         currentProgramScene: currentProgramSceneName,
+        currentProgramSceneUuid: programScene?.currentProgramSceneUuid || programScene?.sceneUuid || sceneList?.currentProgramSceneUuid || null,
         currentPreviewScene: previewScene?.currentPreviewSceneName || previewScene?.sceneName || null,
+        currentPreviewSceneUuid: previewScene?.currentPreviewSceneUuid || previewScene?.sceneUuid || null,
         studioModeEnabled: previewScene !== null,
         availableScenes: sceneList?.scenes?.map((s: any) => s.sceneName) || [],
         itemCount: sceneItems.length,
@@ -277,6 +291,7 @@ export function registerResources(server: McpServer, client: OBSWebSocketClient)
 
       const payload = {
         timestamp: new Date().toISOString(),
+        trackCount: 6,
         specialInputs,
         totalInputs: inputAudios.length,
         inputs: inputAudios,
@@ -304,8 +319,11 @@ export function registerResources(server: McpServer, client: OBSWebSocketClient)
     },
     async (uri) => {
       const events = client.getRecentEvents(100);
+      const status = client.getConnectionStatus();
       const payload = {
         timestamp: new Date().toISOString(),
+        capacity: client.getEventBuffer().getCapacity(),
+        sceneCollectionChanging: status.sceneCollectionChanging,
         totalCaptured: events.length,
         events,
       };

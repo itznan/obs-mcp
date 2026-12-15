@@ -38,11 +38,13 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-source-filter-list",
     "Gets an array of all of a source's filters",
     {
-      sourceName: z.string().describe("Name of the source")
+      sourceName: z.string().optional().describe("Name of the source"),
+      sourceUuid: z.string().optional().describe("UUID of the source")
     },
-    async ({ sourceName }) => {
+    async ({ sourceName, sourceUuid }) => {
       try {
-        const response = await client.sendRequest("GetSourceFilterList", { sourceName });
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        const response = await client.sendRequest("GetSourceFilterList", { sourceName, sourceUuid });
         return {
           content: [
             {
@@ -102,14 +104,16 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-create-source-filter",
     "Creates a new filter, adding it to the specified source",
     {
-      sourceName: z.string().describe("Name of the source to add the filter to"),
+      sourceName: z.string().optional().describe("Name of the source to add the filter to"),
+      sourceUuid: z.string().optional().describe("UUID of the source to add the filter to"),
       filterName: z.string().describe("Name of the new filter to be created"),
-      filterKind: z.string().describe("The kind of filter to be created"),
+      filterKind: z.string().describe("The kind of filter to be created (e.g., color_filter, chroma_key_filter, gain_filter, noise_suppress_filter, compressor_filter, crop_filter)"),
       filterSettings: z.record(z.any()).optional().describe("Settings object to initialize the filter with")
     },
-    async ({ sourceName, filterName, filterKind, filterSettings }) => {
+    async ({ sourceName, sourceUuid, filterName, filterKind, filterSettings }) => {
       try {
-        const requestParams: Record<string, any> = { sourceName, filterName, filterKind };
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        const requestParams: Record<string, any> = { sourceName, sourceUuid, filterName, filterKind };
         if (filterSettings !== undefined) {
           requestParams.filterSettings = filterSettings;
         }
@@ -119,7 +123,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           content: [
             {
               type: "text",
-              text: `Successfully created filter '${filterName}' of kind '${filterKind}' on source '${sourceName}'`
+              text: `Successfully created filter '${filterName}' of kind '${filterKind}' on source '${sourceName || sourceUuid}'`
             }
           ]
         };
@@ -142,17 +146,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-remove-source-filter",
     "Removes a filter from a source",
     {
-      sourceName: z.string().describe("Name of the source the filter is on"),
+      sourceName: z.string().optional().describe("Name of the source the filter is on"),
+      sourceUuid: z.string().optional().describe("UUID of the source the filter is on"),
       filterName: z.string().describe("Name of the filter to remove")
     },
-    async ({ sourceName, filterName }) => {
+    async ({ sourceName, sourceUuid, filterName }) => {
       try {
-        await client.sendRequest("RemoveSourceFilter", { sourceName, filterName });
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        await client.sendRequest("RemoveSourceFilter", { sourceName, sourceUuid, filterName });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully removed filter '${filterName}' from source '${sourceName}'`
+              text: `Successfully removed filter '${filterName}' from source '${sourceName || sourceUuid}'`
             }
           ]
         };
@@ -175,18 +181,20 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-source-filter-name",
     "Sets the name of a source filter (rename)",
     {
-      sourceName: z.string().describe("Name of the source the filter is on"),
+      sourceName: z.string().optional().describe("Name of the source the filter is on"),
+      sourceUuid: z.string().optional().describe("UUID of the source the filter is on"),
       filterName: z.string().describe("Current name of the filter"),
       newFilterName: z.string().describe("New name for the filter")
     },
-    async ({ sourceName, filterName, newFilterName }) => {
+    async ({ sourceName, sourceUuid, filterName, newFilterName }) => {
       try {
-        await client.sendRequest("SetSourceFilterName", { sourceName, filterName, newFilterName });
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        await client.sendRequest("SetSourceFilterName", { sourceName, sourceUuid, filterName, newFilterName });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully renamed filter '${filterName}' to '${newFilterName}' on source '${sourceName}'`
+              text: `Successfully renamed filter '${filterName}' to '${newFilterName}' on source '${sourceName || sourceUuid}'`
             }
           ]
         };
@@ -209,12 +217,14 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-source-filter",
     "Gets the info for a specific source filter",
     {
-      sourceName: z.string().describe("Name of the source"),
+      sourceName: z.string().optional().describe("Name of the source"),
+      sourceUuid: z.string().optional().describe("UUID of the source"),
       filterName: z.string().describe("Name of the filter")
     },
-    async ({ sourceName, filterName }) => {
+    async ({ sourceName, sourceUuid, filterName }) => {
       try {
-        const response = await client.sendRequest("GetSourceFilter", { sourceName, filterName });
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        const response = await client.sendRequest("GetSourceFilter", { sourceName, sourceUuid, filterName });
         return {
           content: [
             {
@@ -242,18 +252,20 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-source-filter-index",
     "Sets the index position of a filter on a source",
     {
-      sourceName: z.string().describe("Name of the source the filter is on"),
+      sourceName: z.string().optional().describe("Name of the source the filter is on"),
+      sourceUuid: z.string().optional().describe("UUID of the source the filter is on"),
       filterName: z.string().describe("Name of the filter"),
       filterIndex: z.number().min(0).describe("New index position of the filter")
     },
-    async ({ sourceName, filterName, filterIndex }) => {
+    async ({ sourceName, sourceUuid, filterName, filterIndex }) => {
       try {
-        await client.sendRequest("SetSourceFilterIndex", { sourceName, filterName, filterIndex });
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        await client.sendRequest("SetSourceFilterIndex", { sourceName, sourceUuid, filterName, filterIndex });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully set filter '${filterName}' to index ${filterIndex} on source '${sourceName}'`
+              text: `Successfully set filter '${filterName}' to index ${filterIndex} on source '${sourceName || sourceUuid}'`
             }
           ]
         };
@@ -276,14 +288,16 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-source-filter-settings",
     "Sets the settings of a source filter",
     {
-      sourceName: z.string().describe("Name of the source the filter is on"),
+      sourceName: z.string().optional().describe("Name of the source the filter is on"),
+      sourceUuid: z.string().optional().describe("UUID of the source the filter is on"),
       filterName: z.string().describe("Name of the filter to set the settings of"),
       filterSettings: z.record(z.any()).describe("Object of settings to apply"),
       overlay: z.boolean().optional().describe("True to apply settings on top of existing ones, False to reset to defaults first")
     },
-    async ({ sourceName, filterName, filterSettings, overlay }) => {
+    async ({ sourceName, sourceUuid, filterName, filterSettings, overlay }) => {
       try {
-        const requestParams: Record<string, any> = { sourceName, filterName, filterSettings };
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        const requestParams: Record<string, any> = { sourceName, sourceUuid, filterName, filterSettings };
         if (overlay !== undefined) {
           requestParams.overlay = overlay;
         }
@@ -293,7 +307,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           content: [
             {
               type: "text",
-              text: `Successfully updated settings for filter '${filterName}' on source '${sourceName}'`
+              text: `Successfully updated settings for filter '${filterName}' on source '${sourceName || sourceUuid}'`
             }
           ]
         };
@@ -316,18 +330,20 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-source-filter-enabled",
     "Sets the enable state of a source filter",
     {
-      sourceName: z.string().describe("Name of the source the filter is on"),
+      sourceName: z.string().optional().describe("Name of the source the filter is on"),
+      sourceUuid: z.string().optional().describe("UUID of the source the filter is on"),
       filterName: z.string().describe("Name of the filter"),
       filterEnabled: z.boolean().describe("New enable state of the filter")
     },
-    async ({ sourceName, filterName, filterEnabled }) => {
+    async ({ sourceName, sourceUuid, filterName, filterEnabled }) => {
       try {
-        await client.sendRequest("SetSourceFilterEnabled", { sourceName, filterName, filterEnabled });
+        if (!sourceName && !sourceUuid) throw new Error("Either sourceName or sourceUuid is required");
+        await client.sendRequest("SetSourceFilterEnabled", { sourceName, sourceUuid, filterName, filterEnabled });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully ${filterEnabled ? "enabled" : "disabled"} filter '${filterName}' on source '${sourceName}'`
+              text: `Successfully ${filterEnabled ? "enabled" : "disabled"} filter '${filterName}' on source '${sourceName || sourceUuid}'`
             }
           ]
         };

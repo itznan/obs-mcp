@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as tools from './tools/index.js';
-import { OBSWebSocketClient } from './client.js';
+import { OBSWebSocketClient, SERVER_VERSION } from './client.js';
 import { parseFilterOptions, isCategoryEnabled, normalizeCategory } from './filter.js';
 
 describe('Tools Registration & Dynamic Filtering', () => {
@@ -87,5 +87,89 @@ describe('Filter Options Parser', () => {
     const options = parseFilterOptions([]);
     expect(options.mode).toBe('compound');
     expect(isCategoryEnabled('compound', options)).toBe(true);
+  });
+});
+
+describe('Protocol & OBS Studio 33 Fixes', () => {
+  it('uses canonical GetSourceFilterKindList, GetSourceFilterDefaultSettings, and parameterCategory in compound tools', async () => {
+    const server = new McpServer({ name: 'obs-mcp-test', version: '1.0.0' });
+    const client = new OBSWebSocketClient('ws://localhost:4455', null);
+    const sendSpy = vi.spyOn(client, 'sendRequest').mockResolvedValue({});
+
+    const toolsMap: Record<string, Function> = {};
+    vi.spyOn(server, 'tool').mockImplementation((name: string, _desc: any, _schema: any, cb: any) => {
+      toolsMap[name] = cb;
+      return {} as any;
+    });
+
+    await tools.initialize(server, client, { categories: new Set(['compound']), mode: 'compound' });
+
+    await toolsMap['obs_manage_filters']({ action: 'list_kinds' });
+    expect(sendSpy).toHaveBeenCalledWith('GetSourceFilterKindList');
+
+    await toolsMap['obs_manage_filters']({ action: 'get_default_settings', filterKind: 'color_filter' });
+    expect(sendSpy).toHaveBeenCalledWith('GetSourceFilterDefaultSettings', { filterKind: 'color_filter' });
+
+    await toolsMap['obs_manage_config']({
+      action: 'get_profile_parameter',
+      parameterCategory: 'Video',
+      parameterName: 'BaseCX',
+    });
+    expect(sendSpy).toHaveBeenCalledWith('GetProfileParameter', {
+      parameterCategory: 'Video',
+      parameterName: 'BaseCX',
+    });
+
+    await toolsMap['obs_manage_general']({ action: 'status' });
+    const statusRes = await toolsMap['obs_manage_general']({ action: 'status' });
+    expect(JSON.parse(statusRes.content[0].text).serverVersion).toBe(SERVER_VERSION);
+  });
+
+  it('supports extended obs_transform_info fields and 16384px video resolution in granular tools', async () => {
+    const server = new McpServer({ name: 'obs-mcp-test', version: '1.0.0' });
+    const client = new OBSWebSocketClient('ws://localhost:4455', null);
+    const sendSpy = vi.spyOn(client, 'sendRequest').mockResolvedValue({});
+
+    const toolsMap: Record<string, Function> = {};
+    vi.spyOn(server, 'tool').mockImplementation((name: string, _desc: any, _schema: any, cb: any) => {
+      toolsMap[name] = cb;
+      return {} as any;
+    });
+
+    await tools.initialize(server, client, {
+      categories: new Set(['scene-items', 'config']),
+      mode: 'granular',
+    });
+
+    await toolsMap['obs-set-scene-item-transform']({
+      sceneName: 'Main',
+      sceneItemId: 1,
+      boundsType: 'OBS_BOUNDS_SCALE_INNER',
+      boundsWidth: 1920,
+      boundsHeight: 1080,
+      cropToBounds: true,
+      alignment: 5,
+    });
+    expect(sendSpy).toHaveBeenCalledWith('SetSceneItemTransform', {
+      sceneName: 'Main',
+      sceneUuid: undefined,
+      sceneItemId: 1,
+      sceneItemTransform: {
+        boundsType: 'OBS_BOUNDS_SCALE_INNER',
+        boundsWidth: 1920,
+        boundsHeight: 1080,
+        cropToBounds: true,
+        alignment: 5,
+      },
+    });
+
+    await toolsMap['obs-set-video-settings']({
+      baseWidth: 7680,
+      baseHeight: 4320,
+    });
+    expect(sendSpy).toHaveBeenCalledWith('SetVideoSettings', {
+      baseWidth: 7680,
+      baseHeight: 4320,
+    });
   });
 });

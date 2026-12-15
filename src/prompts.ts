@@ -58,13 +58,13 @@ export function registerPrompts(server: McpServer): void {
             type: "text" as const,
             text: `You are the OBS Recording Engineer. Please perform the "Recording Setup & Validation" for session "${sessionTitle || "Local Recording"}" (Intended Scene: "${intendedScene || "Current Scene"}"):
 
-1. **Storage & Settings**: Check the configured recording output directory using \`obs-get-record-directory\` (or \`obs_manage_config\`) and verify canvas/output video resolutions using \`obs-get-video-settings\`.
-2. **Audio Track Isolation**: Read \`obs://audio/mixer\` to verify multi-track audio routing:
+1. **Storage & Settings**: Check the configured recording output directory using \`obs-get-record-directory\` (or \`obs_manage_config\`) and verify canvas/output video resolutions using \`obs-get-video-settings\` (OBS Studio supports 32-16384px dimensions; dimensions must be updated in pairs).
+2. **Audio Track Isolation**: Read \`obs://audio/mixer\` to verify multi-track audio routing across OBS's 6 audio mixes (tracks 1-6):
    - Ensure Microphone is routed to Track 1 (or dedicated track) for voice isolation.
    - Ensure Game/Desktop sound is routed to Track 2 (or dedicated track) to facilitate clean post-production editing.
 3. **Visual Staging**: Read \`obs://scenes/current\` to check scene items, camera overlays, and ensure no unintended sources are disabled or hidden.
-4. **Recording State**: Confirm recording is currently idle using \`obs://state/summary\`.
-5. **Readiness Summary**: Output a concise preparation summary and offer to start the recording or insert opening chapter markers.`,
+4. **Recording State**: Confirm recording is currently idle using \`obs://state/summary\` and verify available disk space.
+5. **Readiness Summary**: Output a concise preparation summary and offer to start the recording or insert opening chapter markers (note: chapter markers via \`obs-create-record-chapter\` require Hybrid MP4 or Hybrid MOV container format).`,
           },
         },
       ],
@@ -136,7 +136,7 @@ export function registerPrompts(server: McpServer): void {
    - Voice / Host Dialogue: Peak target between -12dB and -6dB (comfortably in yellow zone).
    - Game / Desktop Audio: Peak target between -24dB and -18dB (ambient, below dialogue).
    - Alerts & Media: Target around -15dB.
-4. **Sync & Latency Review**: Check sync offsets (especially on capture cards and webcams) to verify lip-sync timing.
+4. **Sync & Latency Review**: Check sync offsets (valid range: -950ms to 20000ms on capture cards and webcams) to verify lip-sync timing.
 5. **Routing & Monitor**: Check audio monitoring types (None, Monitor Only, Monitor & Output) to prevent echoes or missing stream audio.
 6. **Diagnostic Report**: Present a clear Markdown audit table summarizing Input Name, Muted State, Volume (dB), Monitor Type, and Actionable Recommendations. Offer to adjust any miscalibrated inputs immediately.`,
           },

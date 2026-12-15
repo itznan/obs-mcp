@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { OBSWebSocketClient } from "../client.js";
+import { OBSWebSocketClient, SERVER_VERSION } from "../client.js";
 import { z } from "zod";
 import { formatScreenshotContent } from "../screenshot-util.js";
 
@@ -20,7 +20,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         "split_file",
         "create_chapter",
       ]).describe("Recording action to perform"),
-      chapterName: z.string().optional().describe("Chapter name (used when action is 'create_chapter')"),
+      chapterName: z.string().optional().describe("Chapter name (used when action is 'create_chapter'; requires Hybrid MP4/MOV container)"),
     },
     async ({ action, chapterName }) => {
       try {
@@ -227,6 +227,8 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
       sceneUuid: z.string().optional().describe("Scene UUID containing the item"),
       sceneItemId: z.number().optional().describe("Numeric ID of the scene item"),
       sourceName: z.string().optional().describe("Source name (for create or ID search)"),
+      sourceUuid: z.string().optional().describe("Source UUID (for create)"),
+      searchOffset: z.number().min(-1).optional().describe("Matches to skip during get_id (>= 0 forward, -1 for last item)"),
       destinationSceneName: z.string().optional().describe("Destination scene for duplicate"),
       destinationSceneUuid: z.string().optional().describe("Destination scene UUID for duplicate"),
       enabled: z.boolean().optional().describe("Visibility/enabled state"),
@@ -239,16 +241,30 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         scaleX: z.number().optional(),
         scaleY: z.number().optional(),
         rotation: z.number().optional(),
+        alignment: z.number().optional().describe("Alignment bitmask (OBS_ALIGN_*)"),
+        boundsType: z.enum([
+          "OBS_BOUNDS_NONE",
+          "OBS_BOUNDS_STRETCH",
+          "OBS_BOUNDS_SCALE_INNER",
+          "OBS_BOUNDS_SCALE_OUTER",
+          "OBS_BOUNDS_SCALE_TO_WIDTH",
+          "OBS_BOUNDS_SCALE_TO_HEIGHT",
+          "OBS_BOUNDS_MAX_ONLY",
+        ]).optional(),
+        boundsAlignment: z.number().optional(),
+        boundsWidth: z.number().min(1).optional(),
+        boundsHeight: z.number().min(1).optional(),
+        cropToBounds: z.boolean().optional(),
         cropTop: z.number().optional(),
         cropBottom: z.number().optional(),
         cropLeft: z.number().optional(),
         cropRight: z.number().optional(),
-      }).optional().describe("Transform matrix parameters"),
+      }).optional().describe("Transform matrix parameters (libobs obs_transform_info)"),
       privateSettings: z.record(z.any()).optional().describe("Private settings object"),
       overlay: z.boolean().optional().describe("Overlay settings (default true)"),
     },
     async (params) => {
-      const { action, sceneName, sceneUuid, sceneItemId, sourceName, destinationSceneName, destinationSceneUuid, enabled, locked, index, blendMode, transform, privateSettings, overlay } = params;
+      const { action, sceneName, sceneUuid, sceneItemId, sourceName, sourceUuid, searchOffset, destinationSceneName, destinationSceneUuid, enabled, locked, index, blendMode, transform, privateSettings, overlay } = params;
       try {
         let result: any;
         switch (action) {
@@ -260,11 +276,11 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
             break;
           case "get_id":
             if (!sourceName) throw new Error("sourceName is required to get scene item ID");
-            result = await client.sendRequest("GetSceneItemId", { sceneName, sceneUuid, sourceName });
+            result = await client.sendRequest("GetSceneItemId", { sceneName, sceneUuid, sourceName, searchOffset });
             break;
           case "create":
-            if (!sourceName) throw new Error("sourceName is required to create a scene item");
-            result = await client.sendRequest("CreateSceneItem", { sceneName, sceneUuid, sourceName, sceneItemEnabled: enabled ?? true });
+            if (!sourceName && !sourceUuid) throw new Error("sourceName or sourceUuid is required to create a scene item");
+            result = await client.sendRequest("CreateSceneItem", { sceneName, sceneUuid, sourceName, sourceUuid, sceneItemEnabled: enabled ?? true });
             break;
           case "remove":
             if (sceneItemId === undefined) throw new Error("sceneItemId is required");
@@ -348,6 +364,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         "list",
         "list_kinds",
         "list_special",
+        "get_default_settings",
         "create",
         "remove",
         "rename",
@@ -368,6 +385,8 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         "set_audio_tracks",
         "get_deinterlace_mode",
         "set_deinterlace_mode",
+        "get_deinterlace_field_order",
+        "set_deinterlace_field_order",
         "get_property_items",
         "press_button",
       ]).describe("Input action to perform"),
@@ -376,21 +395,23 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
       newInputName: z.string().optional().describe("New input name (for rename)"),
       inputKind: z.string().optional().describe("Input kind (e.g., 'wasapi_input_capture', 'ffmpeg_source')"),
       sceneName: z.string().optional().describe("Scene to attach input to on creation"),
+      sceneUuid: z.string().optional().describe("Scene UUID to attach input to on creation"),
       inputSettings: z.record(z.any()).optional().describe("Input settings object"),
       overlay: z.boolean().optional().describe("Overlay settings (default true)"),
       muted: z.boolean().optional().describe("Mute state"),
-      volumeDb: z.number().optional().describe("Volume in dB"),
-      volumeMul: z.number().optional().describe("Volume multiplier (0.0 to 1.0+)"),
-      balance: z.number().optional().describe("Audio balance (0.0 left to 1.0 right)"),
-      syncOffset: z.number().optional().describe("Sync offset in milliseconds"),
+      volumeDb: z.number().min(-100).max(26).optional().describe("Volume in dB (-100 to 26)"),
+      volumeMul: z.number().min(0).max(20).optional().describe("Volume multiplier (0.0 to 20.0)"),
+      balance: z.number().min(0).max(1).optional().describe("Audio balance (0.0 left to 1.0 right)"),
+      syncOffset: z.number().min(-950).max(20000).optional().describe("Sync offset in milliseconds (-950 to 20000)"),
       monitorType: z.string().optional().describe("OBS_MONITORING_TYPE_NONE | MONITOR_ONLY | MONITOR_AND_OUTPUT"),
-      audioTracks: z.record(z.boolean()).optional().describe("Track assignments, e.g. {'1': true, '2': false}"),
+      audioTracks: z.record(z.boolean()).optional().describe("Track assignments (tracks '1'-'6', MAX_AUDIO_MIXES=6), e.g. {'1': true, '2': false}"),
       deinterlaceMode: z.string().optional().describe("Deinterlace mode string"),
+      deinterlaceFieldOrder: z.string().optional().describe("Deinterlace field order (OBS_DEINTERLACE_FIELD_ORDER_TOP | BOTTOM)"),
       propertyName: z.string().optional().describe("Property name for list items or button clicks"),
       confirm: z.boolean().optional().describe("Explicit confirmation required when OBS_PROTECT_DESTRUCTIVE is active"),
     },
     async (params) => {
-      const { action, inputName, inputUuid, newInputName, inputKind, sceneName, inputSettings, overlay, muted, volumeDb, volumeMul, balance, syncOffset, monitorType, audioTracks, deinterlaceMode, propertyName, confirm } = params;
+      const { action, inputName, inputUuid, newInputName, inputKind, sceneName, sceneUuid, inputSettings, overlay, muted, volumeDb, volumeMul, balance, syncOffset, monitorType, audioTracks, deinterlaceMode, deinterlaceFieldOrder, propertyName, confirm } = params;
       try {
         let result: any;
         switch (action) {
@@ -403,9 +424,13 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           case "list_special":
             result = await client.sendRequest("GetSpecialInputs");
             break;
+          case "get_default_settings":
+            if (!inputKind) throw new Error("inputKind is required");
+            result = await client.sendRequest("GetInputDefaultSettings", { inputKind });
+            break;
           case "create":
-            if (!inputName || !inputKind || !sceneName) throw new Error("inputName, inputKind, and sceneName are required to create an input");
-            result = await client.sendRequest("CreateInput", { sceneName, inputName, inputKind, inputSettings });
+            if (!inputName || !inputKind || (!sceneName && !sceneUuid)) throw new Error("inputName, inputKind, and sceneName/sceneUuid are required to create an input");
+            result = await client.sendRequest("CreateInput", { sceneName, sceneUuid, inputName, inputKind, inputSettings });
             break;
           case "remove":
             if (!inputName && !inputUuid) throw new Error("inputName or inputUuid is required");
@@ -436,6 +461,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
             result = await client.sendRequest("GetInputVolume", { inputName, inputUuid });
             break;
           case "set_volume":
+            if (volumeDb === undefined && volumeMul === undefined) throw new Error("volumeDb or volumeMul is required");
             result = await client.sendRequest("SetInputVolume", { inputName, inputUuid, inputVolumeDb: volumeDb, inputVolumeMul: volumeMul });
             break;
           case "get_balance":
@@ -472,6 +498,13 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           case "set_deinterlace_mode":
             if (!deinterlaceMode) throw new Error("deinterlaceMode is required");
             result = await client.sendRequest("SetInputDeinterlaceMode", { inputName, inputUuid, inputDeinterlaceMode: deinterlaceMode });
+            break;
+          case "get_deinterlace_field_order":
+            result = await client.sendRequest("GetInputDeinterlaceFieldOrder", { inputName, inputUuid });
+            break;
+          case "set_deinterlace_field_order":
+            if (!deinterlaceFieldOrder) throw new Error("deinterlaceFieldOrder is required");
+            result = await client.sendRequest("SetInputDeinterlaceFieldOrder", { inputName, inputUuid, inputDeinterlaceFieldOrder: deinterlaceFieldOrder });
             break;
           case "get_property_items":
             if (!propertyName) throw new Error("propertyName is required");
@@ -581,7 +614,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
             break;
           case "set_settings":
             if (!outputName || !outputSettings) throw new Error("outputName and outputSettings are required");
-            result = await client.sendRequest("SetOutputSettings", { outputName, outputSettings, overlay });
+            result = await client.sendRequest("SetOutputSettings", { outputName, outputSettings });
             break;
         }
         return {
@@ -614,6 +647,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         "get_default_settings",
       ]).describe("Filter action to perform"),
       sourceName: z.string().optional().describe("Source name"),
+      sourceUuid: z.string().optional().describe("Source UUID"),
       filterName: z.string().optional().describe("Filter name"),
       newFilterName: z.string().optional().describe("New filter name (for rename)"),
       filterKind: z.string().optional().describe("Filter kind"),
@@ -622,48 +656,48 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
       enabled: z.boolean().optional().describe("Filter enable state"),
       overlay: z.boolean().optional().describe("Overlay settings (default true)"),
     },
-    async ({ action, sourceName, filterName, newFilterName, filterKind, filterIndex, filterSettings, enabled, overlay }) => {
+    async ({ action, sourceName, sourceUuid, filterName, newFilterName, filterKind, filterIndex, filterSettings, enabled, overlay }) => {
       try {
         let result: any;
         switch (action) {
           case "list":
-            if (!sourceName) throw new Error("sourceName is required");
-            result = await client.sendRequest("GetSourceFilterList", { sourceName });
+            if (!sourceName && !sourceUuid) throw new Error("sourceName or sourceUuid is required");
+            result = await client.sendRequest("GetSourceFilterList", { sourceName, sourceUuid });
             break;
           case "list_kinds":
-            result = await client.sendRequest("GetFilterKindList");
+            result = await client.sendRequest("GetSourceFilterKindList");
             break;
           case "get":
-            if (!sourceName || !filterName) throw new Error("sourceName and filterName are required");
-            result = await client.sendRequest("GetSourceFilter", { sourceName, filterName });
+            if ((!sourceName && !sourceUuid) || !filterName) throw new Error("sourceName/sourceUuid and filterName are required");
+            result = await client.sendRequest("GetSourceFilter", { sourceName, sourceUuid, filterName });
             break;
           case "create":
-            if (!sourceName || !filterName || !filterKind) throw new Error("sourceName, filterName, and filterKind are required");
-            result = await client.sendRequest("CreateSourceFilter", { sourceName, filterName, filterKind, filterSettings });
+            if ((!sourceName && !sourceUuid) || !filterName || !filterKind) throw new Error("sourceName/sourceUuid, filterName, and filterKind are required");
+            result = await client.sendRequest("CreateSourceFilter", { sourceName, sourceUuid, filterName, filterKind, filterSettings });
             break;
           case "remove":
-            if (!sourceName || !filterName) throw new Error("sourceName and filterName are required");
-            result = await client.sendRequest("RemoveSourceFilter", { sourceName, filterName });
+            if ((!sourceName && !sourceUuid) || !filterName) throw new Error("sourceName/sourceUuid and filterName are required");
+            result = await client.sendRequest("RemoveSourceFilter", { sourceName, sourceUuid, filterName });
             break;
           case "rename":
-            if (!sourceName || !filterName || !newFilterName) throw new Error("sourceName, filterName, and newFilterName are required");
-            result = await client.sendRequest("SetSourceFilterName", { sourceName, filterName, newFilterName });
+            if ((!sourceName && !sourceUuid) || !filterName || !newFilterName) throw new Error("sourceName/sourceUuid, filterName, and newFilterName are required");
+            result = await client.sendRequest("SetSourceFilterName", { sourceName, sourceUuid, filterName, newFilterName });
             break;
           case "set_enabled":
-            if (!sourceName || !filterName || enabled === undefined) throw new Error("sourceName, filterName, and enabled are required");
-            result = await client.sendRequest("SetSourceFilterEnabled", { sourceName, filterName, filterEnabled: enabled });
+            if ((!sourceName && !sourceUuid) || !filterName || enabled === undefined) throw new Error("sourceName/sourceUuid, filterName, and enabled are required");
+            result = await client.sendRequest("SetSourceFilterEnabled", { sourceName, sourceUuid, filterName, filterEnabled: enabled });
             break;
           case "set_index":
-            if (!sourceName || !filterName || filterIndex === undefined) throw new Error("sourceName, filterName, and filterIndex are required");
-            result = await client.sendRequest("SetSourceFilterIndex", { sourceName, filterName, filterIndex });
+            if ((!sourceName && !sourceUuid) || !filterName || filterIndex === undefined) throw new Error("sourceName/sourceUuid, filterName, and filterIndex are required");
+            result = await client.sendRequest("SetSourceFilterIndex", { sourceName, sourceUuid, filterName, filterIndex });
             break;
           case "set_settings":
-            if (!sourceName || !filterName || !filterSettings) throw new Error("sourceName, filterName, and filterSettings are required");
-            result = await client.sendRequest("SetSourceFilterSettings", { sourceName, filterName, filterSettings, overlay });
+            if ((!sourceName && !sourceUuid) || !filterName || !filterSettings) throw new Error("sourceName/sourceUuid, filterName, and filterSettings are required");
+            result = await client.sendRequest("SetSourceFilterSettings", { sourceName, sourceUuid, filterName, filterSettings, overlay });
             break;
           case "get_default_settings":
             if (!filterKind) throw new Error("filterKind is required");
-            result = await client.sendRequest("GetFilterDefaultSettings", { filterKind });
+            result = await client.sendRequest("GetSourceFilterDefaultSettings", { filterKind });
             break;
         }
         return {
@@ -697,10 +731,11 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
       transitionName: z.string().optional().describe("Transition name"),
       duration: z.number().optional().describe("Transition duration in milliseconds"),
       transitionSettings: z.record(z.any()).optional().describe("Transition settings object"),
+      overlay: z.boolean().optional().describe("Overlay transition settings (default true)"),
       tbarPosition: z.number().min(0).max(1).optional().describe("T-Bar position (0.0 to 1.0)"),
       tbarRelease: z.boolean().optional().describe("Release T-Bar (default true)"),
     },
-    async ({ action, transitionName, duration, transitionSettings, tbarPosition, tbarRelease }) => {
+    async ({ action, transitionName, duration, transitionSettings, overlay, tbarPosition, tbarRelease }) => {
       try {
         let result: any;
         switch (action) {
@@ -726,7 +761,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
             break;
           case "set_settings":
             if (!transitionSettings) throw new Error("transitionSettings is required");
-            result = await client.sendRequest("SetCurrentSceneTransitionSettings", { transitionSettings });
+            result = await client.sendRequest("SetCurrentSceneTransitionSettings", { transitionSettings, overlay });
             break;
           case "trigger":
             result = await client.sendRequest("TriggerStudioModeTransition");
@@ -853,27 +888,29 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
       ]).describe("Configuration action to perform"),
       profileName: z.string().optional().describe("Profile name"),
       sceneCollectionName: z.string().optional().describe("Scene collection name"),
-      categoryName: z.string().optional().describe("Profile parameter category"),
+      parameterCategory: z.string().optional().describe("Profile parameter category (canonical OBS WebSocket field)"),
+      categoryName: z.string().optional().describe("Deprecated alias for parameterCategory"),
       parameterName: z.string().optional().describe("Profile parameter name"),
-      parameterValue: z.string().optional().describe("Profile parameter value"),
+      parameterValue: z.string().nullable().optional().describe("Profile parameter value (null to delete)"),
       realm: z.string().optional().describe("Persistent data realm (OBS_WEBSOCKET_DATA_REALM_GLOBAL / PROFILE)"),
       slotName: z.string().optional().describe("Slot name for persistent data"),
       slotValue: z.any().optional().describe("Value for persistent data"),
       videoSettings: z.object({
-        fpsNumerator: z.number().optional(),
-        fpsDenominator: z.number().optional(),
-        baseWidth: z.number().optional(),
-        baseHeight: z.number().optional(),
-        outputWidth: z.number().optional(),
-        outputHeight: z.number().optional(),
-      }).optional().describe("Video settings parameters"),
+        fpsNumerator: z.number().min(1).optional(),
+        fpsDenominator: z.number().min(1).optional(),
+        baseWidth: z.number().min(1).max(16384).optional(),
+        baseHeight: z.number().min(1).max(16384).optional(),
+        outputWidth: z.number().min(1).max(16384).optional(),
+        outputHeight: z.number().min(1).max(16384).optional(),
+      }).optional().describe("Video settings parameters (OBS supports 32-16384px; specify pairs)"),
       streamServiceType: z.string().optional().describe("Stream service type"),
       streamServiceSettings: z.record(z.any()).optional().describe("Stream service settings"),
       recordDirectory: z.string().optional().describe("Record output directory"),
       confirm: z.boolean().optional().describe("Explicit confirmation required when OBS_PROTECT_DESTRUCTIVE is active"),
     },
     async (params) => {
-      const { action, profileName, sceneCollectionName, categoryName, parameterName, parameterValue, realm, slotName, slotValue, videoSettings, streamServiceType, streamServiceSettings, recordDirectory, confirm } = params;
+      const { action, profileName, sceneCollectionName, parameterCategory, categoryName, parameterName, parameterValue, realm, slotName, slotValue, videoSettings, streamServiceType, streamServiceSettings, recordDirectory, confirm } = params;
+      const resolvedCategory = parameterCategory ?? categoryName;
       try {
         let result: any;
         switch (action) {
@@ -893,12 +930,12 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
             result = await client.sendRequest("RemoveProfile", { profileName, confirm });
             break;
           case "get_profile_parameter":
-            if (!categoryName || !parameterName) throw new Error("categoryName and parameterName are required");
-            result = await client.sendRequest("GetProfileParameter", { categoryName, parameterName });
+            if (!resolvedCategory || !parameterName) throw new Error("parameterCategory and parameterName are required");
+            result = await client.sendRequest("GetProfileParameter", { parameterCategory: resolvedCategory, parameterName });
             break;
           case "set_profile_parameter":
-            if (!categoryName || !parameterName || parameterValue === undefined) throw new Error("categoryName, parameterName, and parameterValue are required");
-            result = await client.sendRequest("SetProfileParameter", { categoryName, parameterName, parameterValue });
+            if (!resolvedCategory || !parameterName || parameterValue === undefined) throw new Error("parameterCategory, parameterName, and parameterValue are required");
+            result = await client.sendRequest("SetProfileParameter", { parameterCategory: resolvedCategory, parameterName, parameterValue });
             break;
           case "list_scene_collections":
             result = await client.sendRequest("GetSceneCollectionList");
@@ -1034,6 +1071,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         "test_connection",
         "list_hotkeys",
         "trigger_hotkey",
+        "trigger_hotkey_by_key_sequence",
         "broadcast_custom_event",
         "call_vendor_request",
         "sleep",
@@ -1041,12 +1079,20 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         "get_recent_events",
       ]).describe("General action to perform"),
       hotkeyName: z.string().optional().describe("Hotkey name to trigger"),
+      contextName: z.string().optional().describe("Optional context name for trigger_hotkey"),
+      keyId: z.string().optional().describe("OBS key ID (e.g. 'OBS_KEY_A') for trigger_hotkey_by_key_sequence"),
+      keyModifiers: z.object({
+        shift: z.boolean().optional(),
+        control: z.boolean().optional(),
+        alt: z.boolean().optional(),
+        command: z.boolean().optional(),
+      }).optional().describe("Key modifiers for trigger_hotkey_by_key_sequence"),
       eventData: z.record(z.any()).optional().describe("Custom event data payload to broadcast"),
       vendorName: z.string().optional().describe("Vendor name"),
       requestType: z.string().optional().describe("Vendor request type"),
       requestData: z.record(z.any()).optional().describe("Vendor request data"),
-      sleepMillis: z.number().optional().describe("Milliseconds to sleep"),
-      sleepFrames: z.number().optional().describe("Frames to sleep"),
+      sleepMillis: z.number().min(0).max(50000).optional().describe("Milliseconds to sleep (0-50000, SerialRealtime)"),
+      sleepFrames: z.number().min(0).max(10000).optional().describe("Frames to sleep (0-10000, SerialFrame)"),
       requests: z.array(z.object({
         requestType: z.string().describe("OBS request type"),
         requestId: z.string().optional().describe("Optional request id"),
@@ -1058,14 +1104,15 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
       eventType: z.string().optional().describe("Filter events by type substring for 'get_recent_events'"),
       confirm: z.boolean().optional().describe("Confirmation flag for destructive actions within execute_batch"),
     },
-    async ({ action, hotkeyName, eventData, vendorName, requestType, requestData, sleepMillis, sleepFrames, requests, haltOnFailure, executionType, limit, eventType, confirm }) => {
+    async ({ action, hotkeyName, contextName, keyId, keyModifiers, eventData, vendorName, requestType, requestData, sleepMillis, sleepFrames, requests, haltOnFailure, executionType, limit, eventType, confirm }) => {
       try {
         let result: any;
         switch (action) {
           case "status":
             result = {
               obsConnected: client.isConnected(),
-              serverVersion: "1.0.1",
+              serverVersion: SERVER_VERSION,
+              ...client.getConnectionStatus(),
             };
             break;
           case "version":
@@ -1085,7 +1132,10 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
             break;
           case "trigger_hotkey":
             if (!hotkeyName) throw new Error("hotkeyName is required");
-            result = await client.sendRequest("TriggerHotkeyByName", { hotkeyName });
+            result = await client.sendRequest("TriggerHotkeyByName", { hotkeyName, contextName });
+            break;
+          case "trigger_hotkey_by_key_sequence":
+            result = await client.sendRequest("TriggerHotkeyByKeySequence", { keyId, keyModifiers });
             break;
           case "broadcast_custom_event":
             if (!eventData) throw new Error("eventData is required");

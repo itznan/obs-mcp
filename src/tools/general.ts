@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { OBSWebSocketClient } from "../client.js";
+import { OBSWebSocketClient, SERVER_VERSION } from "../client.js";
 import { z } from "zod";
 
 export async function initialize(server: McpServer, client: OBSWebSocketClient): Promise<void> {
@@ -11,22 +11,27 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     async () => {
       const status = client.getConnectionStatus();
       const obsConnected = client.isConnected();
-      
+
       const statusInfo = {
         server: {
           name: "obs-mcp",
-          version: "1.0.1",
+          version: SERVER_VERSION,
           status: "running"
         },
         obs: {
           connected: obsConnected,
           url: status.url,
           hasPassword: status.hasPassword,
-          identified: status.identified
+          identified: status.identified,
+          obsStudioVersion: status.obsStudioVersion,
+          obsWebSocketVersion: status.obsWebSocketVersion,
+          rpcVersion: status.rpcVersion,
+          sessionInvalidated: status.sessionInvalidated,
+          sceneCollectionChanging: status.sceneCollectionChanging
         },
         timestamp: new Date().toISOString()
       };
-      
+
       return {
         content: [
           {
@@ -55,7 +60,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           isError: true
         };
       }
-      
+
       try {
         const version = await client.sendRequest("GetVersion");
         return {
@@ -97,7 +102,7 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           isError: true
         };
       }
-      
+
       try {
         // Try a simple request to test the connection
         await client.sendRequest("GetVersion");
@@ -200,11 +205,11 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
           vendorName,
           requestType
         };
-        
+
         if (requestData !== undefined) {
           params.requestData = requestData;
         }
-        
+
         const response = await client.sendRequest("CallVendorRequest", params);
         return {
           content: [
@@ -269,11 +274,11 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     async ({ hotkeyName, contextName }) => {
       try {
         const params: Record<string, any> = { hotkeyName };
-        
+
         if (contextName !== undefined) {
           params.contextName = contextName;
         }
-        
+
         await client.sendRequest("TriggerHotkeyByName", params);
         return {
           content: [
@@ -300,9 +305,9 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // TriggerHotkeyByKeySequence tool
   server.tool(
     "obs-trigger-hotkey-by-key-sequence",
-    "Triggers a hotkey using a sequence of keys",
+    "Triggers a hotkey using a sequence of keys (see OBS libobs/obs-hotkeys.h for OBS_KEY_* IDs)",
     {
-      keyId: z.string().optional().describe("The OBS key ID to use"),
+      keyId: z.string().optional().describe("The OBS key ID to use (e.g., 'OBS_KEY_A', 'OBS_KEY_F1')"),
       keyModifiers: z.object({
         shift: z.boolean().optional().describe("Press Shift"),
         control: z.boolean().optional().describe("Press CTRL"),
@@ -313,15 +318,15 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     async ({ keyId, keyModifiers }) => {
       try {
         const params: Record<string, any> = {};
-        
+
         if (keyId !== undefined) {
           params.keyId = keyId;
         }
-        
+
         if (keyModifiers !== undefined) {
           params.keyModifiers = keyModifiers;
         }
-        
+
         await client.sendRequest("TriggerHotkeyByKeySequence", params);
         return {
           content: [
@@ -429,23 +434,23 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
   // Sleep tool
   server.tool(
     "obs-sleep",
-    "Sleeps for a time duration or number of frames",
+    "Sleeps for a time duration or number of frames (intended for RequestBatch SerialRealtime or SerialFrame modes)",
     {
-      sleepMillis: z.number().optional().describe("Number of milliseconds to sleep for"),
-      sleepFrames: z.number().optional().describe("Number of frames to sleep for")
+      sleepMillis: z.number().min(0).max(50000).optional().describe("Number of milliseconds to sleep for (0-50000, SerialRealtime mode)"),
+      sleepFrames: z.number().min(0).max(10000).optional().describe("Number of frames to sleep for (0-10000, SerialFrame mode)")
     },
     async ({ sleepMillis, sleepFrames }) => {
       try {
         const params: Record<string, any> = {};
-        
+
         if (sleepMillis !== undefined) {
           params.sleepMillis = sleepMillis;
         }
-        
+
         if (sleepFrames !== undefined) {
           params.sleepFrames = sleepFrames;
         }
-        
+
         await client.sendRequest("Sleep", params);
         return {
           content: [

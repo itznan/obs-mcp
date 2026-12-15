@@ -192,11 +192,16 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-transition-settings",
     "Set the settings of the current transition",
     {
-      transitionSettings: z.record(z.any()).describe("The settings to apply to the transition")
+      transitionSettings: z.record(z.any()).describe("The settings to apply to the transition"),
+      overlay: z.boolean().optional().describe("Whether to overlay over current settings (true) or replace them (false)")
     },
-    async ({ transitionSettings }) => {
+    async ({ transitionSettings, overlay }) => {
       try {
-        await client.sendRequest("SetCurrentSceneTransitionSettings", { transitionSettings });
+        const params: Record<string, any> = { transitionSettings };
+        if (overlay !== undefined) {
+          params.overlay = overlay;
+        }
+        await client.sendRequest("SetCurrentSceneTransitionSettings", params);
         return {
           content: [
             {

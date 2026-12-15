@@ -14,6 +14,7 @@ from typing import Optional, Set
 DESTRUCTIVE_REQUESTS: Set[str] = {
     "StartStream",
     "StopStream",
+    "ToggleStream",
     "RemoveScene",
     "RemoveInput",
     "RemoveProfile",
@@ -101,7 +102,7 @@ def validate_safety(
 
     # 2. Destructive guardrail
     if config.protect_destructive and request_type in DESTRUCTIVE_REQUESTS:
-        is_live_stream = request_type in {"StartStream", "StopStream"}
+        is_live_stream = request_type in {"StartStream", "StopStream", "ToggleStream"}
         if is_live_stream and config.allow_live_stream:
             return
 

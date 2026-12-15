@@ -4,9 +4,9 @@ import { startServer } from "./server.js";
 import { CANONICAL_CATEGORIES } from "./filter.js";
 
 const logger = {
-  log: (message: string) => console.log(message),
+  log: (message: string) => console.error(message),
   error: (message: string) => console.error(message),
-  debug: (message: string) => console.debug(message),
+  debug: (message: string) => console.error(message),
 };
 
 if (process.argv.includes("--help") || process.argv.includes("-h")) {

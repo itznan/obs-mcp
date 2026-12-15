@@ -1,7 +1,7 @@
 {
   "name": "obs-mcp",
-  "version": "1.1.0",
-  "description": "MCP server for OBS Studio with dynamic tool filtering and compound tools",
+  "version": "1.2.0",
+  "description": "OBS Studio MCP server for AI agents, live streaming, and screen recording automation (TypeScript & Python)",
   "license": "GPL-2.0",
   "type": "module",
   "bin": {

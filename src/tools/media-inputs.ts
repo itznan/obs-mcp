@@ -8,11 +8,13 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-get-media-input-status",
     "Gets the status of a media input",
     {
-      inputName: z.string().describe("Name of the media input")
+      inputName: z.string().optional().describe("Name of the media input"),
+      inputUuid: z.string().optional().describe("UUID of the media input")
     },
-    async ({ inputName }) => {
+    async ({ inputName, inputUuid }) => {
       try {
-        const response = await client.sendRequest("GetMediaInputStatus", { inputName });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        const response = await client.sendRequest("GetMediaInputStatus", { inputName, inputUuid });
         return {
           content: [
             {
@@ -40,17 +42,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-set-media-input-cursor",
     "Sets the cursor position of a media input",
     {
-      inputName: z.string().describe("Name of the media input"),
+      inputName: z.string().optional().describe("Name of the media input"),
+      inputUuid: z.string().optional().describe("UUID of the media input"),
       mediaCursor: z.number().min(0).describe("New cursor position to set (in milliseconds)")
     },
-    async ({ inputName, mediaCursor }) => {
+    async ({ inputName, inputUuid, mediaCursor }) => {
       try {
-        await client.sendRequest("SetMediaInputCursor", { inputName, mediaCursor });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("SetMediaInputCursor", { inputName, inputUuid, mediaCursor });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully set media cursor position to ${mediaCursor}ms for input: ${inputName}`
+              text: `Successfully set media cursor position to ${mediaCursor}ms for input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -73,17 +77,19 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-offset-media-input-cursor",
     "Offsets the current cursor position of a media input",
     {
-      inputName: z.string().describe("Name of the media input"),
+      inputName: z.string().optional().describe("Name of the media input"),
+      inputUuid: z.string().optional().describe("UUID of the media input"),
       mediaCursorOffset: z.number().describe("Value to offset the current cursor position by (in milliseconds)")
     },
-    async ({ inputName, mediaCursorOffset }) => {
+    async ({ inputName, inputUuid, mediaCursorOffset }) => {
       try {
-        await client.sendRequest("OffsetMediaInputCursor", { inputName, mediaCursorOffset });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("OffsetMediaInputCursor", { inputName, inputUuid, mediaCursorOffset });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully offset media cursor position by ${mediaCursorOffset}ms for input: ${inputName}`
+              text: `Successfully offset media cursor position by ${mediaCursorOffset}ms for input: ${inputName || inputUuid}`
             }
           ]
         };
@@ -106,7 +112,8 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
     "obs-trigger-media-input-action",
     "Triggers an action on a media input",
     {
-      inputName: z.string().describe("Name of the media input"),
+      inputName: z.string().optional().describe("Name of the media input"),
+      inputUuid: z.string().optional().describe("UUID of the media input"),
       mediaAction: z.enum([
         "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PLAY",
         "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PAUSE",
@@ -116,14 +123,15 @@ export async function initialize(server: McpServer, client: OBSWebSocketClient):
         "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PREVIOUS"
       ]).describe("Action to trigger (PLAY, PAUSE, STOP, RESTART, NEXT, PREVIOUS)")
     },
-    async ({ inputName, mediaAction }) => {
+    async ({ inputName, inputUuid, mediaAction }) => {
       try {
-        await client.sendRequest("TriggerMediaInputAction", { inputName, mediaAction });
+        if (!inputName && !inputUuid) throw new Error("Either inputName or inputUuid is required");
+        await client.sendRequest("TriggerMediaInputAction", { inputName, inputUuid, mediaAction });
         return {
           content: [
             {
               type: "text",
-              text: `Successfully triggered media action '${mediaAction}' for input: ${inputName}`
+              text: `Successfully triggered media action '${mediaAction}' for input: ${inputName || inputUuid}`
             }
           ]
         };
