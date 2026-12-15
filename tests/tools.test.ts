@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as tools from './tools/index.js';
-import { OBSWebSocketClient, SERVER_VERSION } from './client.js';
-import { parseFilterOptions, isCategoryEnabled, normalizeCategory } from './filter.js';
+import * as tools from '../src/tools/index.js';
+import { OBSWebSocketClient, SERVER_VERSION } from '../src/client.js';
+import { parseFilterOptions, isCategoryEnabled, normalizeCategory } from '../src/filter.js';
 
 describe('Tools Registration & Dynamic Filtering', () => {
   const client = new OBSWebSocketClient('ws://localhost:4455', null);

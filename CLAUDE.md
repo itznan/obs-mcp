@@ -1,27 +1,22 @@
 # OBS-MCP Development Guidelines
 
 ## Build and Development Commands
-- Build: `npm run build` - Compiles TypeScript and sets executable permissions
-- Start: `npm run start` - Runs the MCP server for OBS Studio
-- Python linting: `black py_src/` and `ruff check py_src/`
+- Build: `npm run build` — Compiles TypeScript from `src/` to `build/` and sets executable permissions on `build/index.js`
+- Start: `npm run start` — Runs the compiled Node.js MCP server for OBS Studio
+- Test: `npm test` — Runs the Vitest suite in `tests/`
+- Split Protocol Docs: `npm run split-docs` — Splits `docs/protocol.json` into `docs/protocol_split/*.json` via `scripts/split-docs.mjs`
+
+## Project Structure
+- `src/` — TypeScript runtime (`index.ts`, `server.ts`, `client.ts`, `filter.ts`, `safety.ts`, `screenshot-util.ts`, `resources.ts`, `prompts.ts`)
+- `src/tools/` — Modular granular OBS WebSocket tool categories (`13` modules) plus consolidated `compound.ts`
+- `tests/` — Vitest unit and parity suites (`*.test.ts`)
+- `scripts/` — Node.js maintenance scripts (`split-docs.mjs`)
+- `docs/` — OBS WebSocket v5 protocol schema (`protocol.json`, `protocol.md`, `protocol_split/`)
 
 ## Code Style Guidelines
-### TypeScript
-- **Imports**: ES modules with `.js` extensions in import paths
+- **Imports**: Node16 ES modules with `.js` extensions in TypeScript relative import paths
 - **Formatting**: 2-space indentation, semicolons
-- **Types**: Use strict TypeScript typing with interfaces, enums, and type annotations
-- **Error Handling**: Wrap with try/catch blocks, include original error messages using pattern:
-  `error instanceof Error ? error.message : String(error)`
-- **Logging**: Use file logger instead of console.log
-
-### Python
-- **Formatting**: 4-space indentation, 100 character line length (configured in Black)
-- **Type Hints**: Use Python typing module
-- **Linting**: Black for formatting, Ruff for linting with E, F, B, I rule sets
-- **Docstrings**: Include docstrings for all functions
-- **Asyncio**: Use async/await for asynchronous operations
-
-## Naming Conventions
-- **Variables/Functions**: camelCase for TypeScript, snake_case for Python
-- **Classes/Interfaces**: PascalCase
-- **Constants**: UPPER_CASE or camelCase
+- **Types**: Strict TypeScript typing with interfaces, enums, and Zod input schemas
+- **Error Handling**: Wrap with `try`/`catch` blocks using `error instanceof Error ? error.message : String(error)`
+- **Logging**: Write non-protocol diagnostics to `stderr` (`console.error`), never `stdout` (MCP stdio transport)
+- **Naming Conventions**: `camelCase` for variables/functions, `PascalCase` for classes/interfaces

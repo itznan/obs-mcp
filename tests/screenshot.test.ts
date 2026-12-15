@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { formatScreenshotContent } from './screenshot-util.js';
+import { formatScreenshotContent } from '../src/screenshot-util.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { OBSWebSocketClient } from './client.js';
-import * as sources from './tools/sources.js';
-import * as compound from './tools/compound.js';
+import { OBSWebSocketClient } from '../src/client.js';
+import * as sources from '../src/tools/sources.js';
+import * as compound from '../src/tools/compound.js';
 
 describe('formatScreenshotContent (Multimodal Formatting)', () => {
   const sampleBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';

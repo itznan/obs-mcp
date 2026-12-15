@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { OBSWebSocketClient } from './client.js';
-import { registerResources } from './resources.js';
-import { registerPrompts } from './prompts.js';
+import { OBSWebSocketClient } from '../src/client.js';
+import { registerResources } from '../src/resources.js';
+import { registerPrompts } from '../src/prompts.js';
 
 describe('MCP Resources', () => {
   it('registers all read-only resources without errors', () => {

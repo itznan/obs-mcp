@@ -9,7 +9,7 @@ import { registerPrompts } from "./prompts.js";
 // Create the OBS WebSocket client
 const obsClient = new OBSWebSocketClient(
   process.env.OBS_WEBSOCKET_URL || "ws://localhost:4455",
-  process.env.OBS_WEBSOCKET_PASSWORD || null
+  process.env.OBS_WEBSOCKET_PASSWORD || process.env.OBS_WS_PASSWORD || null
 );
 
 // Create the MCP server

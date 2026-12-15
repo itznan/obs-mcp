@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { OBSWebSocketClient, EventRingBuffer } from './client.js';
-import { setSafetyConfig, SafetyViolationError } from './safety.js';
+import { OBSWebSocketClient, EventRingBuffer } from '../src/client.js';
+import { setSafetyConfig, SafetyViolationError } from '../src/safety.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as general from './tools/general.js';
-import * as compound from './tools/compound.js';
-import { registerResources } from './resources.js';
+import * as general from '../src/tools/general.js';
+import * as compound from '../src/tools/compound.js';
+import { registerResources } from '../src/resources.js';
 
 describe('EventRingBuffer', () => {
   it('stores events and preserves order', () => {

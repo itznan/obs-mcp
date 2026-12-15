@@ -6,11 +6,11 @@ import {
   SafetyViolationError,
   DESTRUCTIVE_REQUESTS,
   isReadOnlyRequest,
-} from './safety.js';
-import { OBSWebSocketClient } from './client.js';
+} from '../src/safety.js';
+import { OBSWebSocketClient } from '../src/client.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as streaming from './tools/streaming.js';
-import * as compound from './tools/compound.js';
+import * as streaming from '../src/tools/streaming.js';
+import * as compound from '../src/tools/compound.js';
 
 describe('Safety Guardrails - Core Validation', () => {
   beforeEach(() => {

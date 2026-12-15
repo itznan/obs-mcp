@@ -28,7 +28,7 @@ Options:
 
 Environment Variables:
   OBS_WEBSOCKET_URL                   WebSocket URL (default: ws://localhost:4455)
-  OBS_WEBSOCKET_PASSWORD              Password for OBS WebSocket authentication
+  OBS_WEBSOCKET_PASSWORD              Password for OBS WebSocket authentication (also OBS_WS_PASSWORD)
   OBS_MCP_MODULES, OBS_MCP_CATEGORIES Filter categories (e.g. "scenes,inputs,record")
   OBS_MCP_MODE                        Tool registration mode ("compound", "granular", or "both")
   OBS_READ_ONLY                       Enable read-only guardrail ("true" or "false")
