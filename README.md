@@ -32,6 +32,21 @@ obs-mcp/
 
 ## Quick Start (Claude Desktop, Cursor, VS Code)
 
+### Install via Prompt (Copy-Paste to Any AI Agent or IDE)
+
+Paste this prompt into **Claude**, **Cursor**, **VS Code Copilot**, **Windsurf**, **Cline**, **Antigravity**, or any MCP-capable AI engine:
+
+```text
+Install and configure the OBS Studio MCP server from https://github.com/itznan/obs-mcp in my active MCP client configuration (Claude Desktop, Cursor, VS Code, Windsurf, or CLI agent config):
+
+1. Check that Node.js (>=18) and `npx` are installed.
+2. Ask me for my OBS Studio WebSocket password (from OBS Studio > Tools > WebSocket Server Settings) and optional WebSocket URL (default: ws://localhost:4455), plus whether I want `--protect-destructive` or `--read-only` enabled.
+3. Register an MCP server entry named `obs` using command `npx` and args `["-y", "github:itznan/obs-mcp", "--compound"]` (append `--protect-destructive` or `--read-only` if requested), setting `OBS_WEBSOCKET_PASSWORD` and `OBS_WEBSOCKET_URL` in `env`.
+4. Reload or verify the MCP server connection by running `obs_manage_general` (`action: "status"`) and confirm OBS Studio version and current scene status.
+```
+
+### Manual MCP Client Setup
+
 1. Open **OBS Studio** and enable the WebSocket server under **Tools > WebSocket Server Settings** (default port `4455`).
 2. Copy your WebSocket password.
 3. Add `obs-mcp` to your MCP client configuration (**Claude Desktop**, **Cursor**, or **VS Code**):
